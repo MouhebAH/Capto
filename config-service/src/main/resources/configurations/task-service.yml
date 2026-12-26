@@ -1,0 +1,8 @@
+server:
+  port: 8081
+
+spring:
+  datasource:
+    url: ${TASK_DB_URL:jdbc:postgresql://localhost:5432/task}
+    username: ${TASK_DB_USER:capto}
+    password: ${TASK_DB_PASSWORD:capto}
