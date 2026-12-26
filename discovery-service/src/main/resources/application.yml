@@ -1,0 +1,5 @@
+spring:
+  application:
+    name: discovery-service
+  config:
+    import: ${CONFIG_SOURCE:configserver:http://localhost:8888}
