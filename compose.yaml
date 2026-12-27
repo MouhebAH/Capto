@@ -1,0 +1,89 @@
+name: capto
+
+x-healthcheck: &healthcheck
+  interval: 5s
+  timeout: 3s
+  retries: 30
+
+services:
+  task-db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: task
+      POSTGRES_USER: capto
+      POSTGRES_PASSWORD: ${TASK_DB_PASSWORD:-capto}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - task-data:/var/lib/postgresql/data
+    healthcheck:
+      <<: *healthcheck
+      test: ["CMD-SHELL", "pg_isready -U capto -d task"]
+
+  config-service:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+      args:
+        SERVICE: config-service
+    healthcheck:
+      <<: *healthcheck
+      test: ["CMD", "wget", "-qO-", "http://localhost:8888/actuator/health"]
+
+  discovery-service:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+      args:
+        SERVICE: discovery-service
+    environment:
+      CONFIG_SOURCE: configserver:http://config-service:8888
+    ports:
+      - "127.0.0.1:8761:8761"
+    depends_on:
+      config-service:
+        condition: service_healthy
+    healthcheck:
+      <<: *healthcheck
+      test: ["CMD", "wget", "-qO-", "http://localhost:8761/actuator/health"]
+
+  gateway-service:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+      args:
+        SERVICE: gateway-service
+    environment:
+      CONFIG_SOURCE: configserver:http://config-service:8888
+      EUREKA_URL: http://discovery-service:8761/eureka
+    ports:
+      - "8080:8080"
+    depends_on:
+      discovery-service:
+        condition: service_healthy
+    healthcheck:
+      <<: *healthcheck
+      test: ["CMD", "wget", "-qO-", "http://localhost:8080/actuator/health"]
+
+  task-service:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+      args:
+        SERVICE: task-service
+    environment:
+      CONFIG_SOURCE: configserver:http://config-service:8888
+      EUREKA_URL: http://discovery-service:8761/eureka
+      TASK_DB_URL: jdbc:postgresql://task-db:5432/task
+      TASK_DB_PASSWORD: ${TASK_DB_PASSWORD:-capto}
+    depends_on:
+      discovery-service:
+        condition: service_healthy
+      task-db:
+        condition: service_healthy
+    healthcheck:
+      <<: *healthcheck
+      test: ["CMD", "wget", "-qO-", "http://localhost:8081/actuator/health"]
+
+volumes:
+  task-data:
