@@ -3,6 +3,7 @@ package com.capto.task.domain;
 import org.junit.jupiter.api.Test;
 
 import java.time.Instant;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
@@ -13,7 +14,8 @@ class EngagementTest {
     private static final Instant NOW = Instant.parse("2026-12-26T10:00:00Z");
     private static final Instant DEADLINE = Instant.parse("2026-12-31T22:59:00Z");
 
-    private final Engagement engagement = Engagement.open("  Submit the report ", DEADLINE, Priority.HIGH, NOW);
+    private final Engagement engagement =
+            Engagement.open(UUID.randomUUID(), "  Submit the report ", DEADLINE, Priority.HIGH, NOW);
 
     @Test
     void startsOpenWithATrimmedTitle() {
@@ -24,7 +26,8 @@ class EngagementTest {
 
     @Test
     void rejectsABlankTitle() {
-        assertThatIllegalArgumentException().isThrownBy(() -> Engagement.open(" ", DEADLINE, Priority.LOW, NOW));
+        assertThatIllegalArgumentException().isThrownBy(
+                () -> Engagement.open(UUID.randomUUID(), " ", DEADLINE, Priority.LOW, NOW));
     }
 
     @Test

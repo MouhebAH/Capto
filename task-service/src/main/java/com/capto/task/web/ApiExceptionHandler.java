@@ -2,6 +2,7 @@ package com.capto.task.web;
 
 import com.capto.task.application.EngagementNotFoundException;
 import com.capto.task.domain.EngagementCompletedException;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -35,6 +36,12 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     ProblemDetail handle(OptimisticLockingFailureException exception) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT,
                 "The engagement was changed by another request, reload it and try again");
+    }
+
+    @ExceptionHandler
+    ProblemDetail handle(DataIntegrityViolationException exception) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT,
+                "The same engagement is being created by another request, try again");
     }
 
     @Override

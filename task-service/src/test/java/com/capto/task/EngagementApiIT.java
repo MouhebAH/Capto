@@ -14,6 +14,8 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.util.UUID;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -58,6 +60,20 @@ class EngagementApiIT {
                 .andExpect(jsonPath("$.dueAt").value("2026-12-31T22:59:00Z"))
                 .andExpect(jsonPath("$.priority").value("HIGH"))
                 .andExpect(jsonPath("$.status").value("OPEN"));
+    }
+
+    @Test
+    void creatingTheSameIdTwiceStoresOneEngagement() throws Exception {
+        String request = """
+                {"id": "%s", "title": "Submit the report", "dueAt": "2026-12-31T22:59:00Z", "priority": "HIGH"}
+                """.formatted(UUID.randomUUID());
+
+        for (int attempt = 0; attempt < 2; attempt++) {
+            mvc.perform(post("/engagements").contentType(MediaType.APPLICATION_JSON).content(request))
+                    .andExpect(status().isCreated());
+        }
+
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM engagement", Integer.class)).isEqualTo(1);
     }
 
     @Test

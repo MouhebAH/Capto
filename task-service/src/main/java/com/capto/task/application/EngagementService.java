@@ -23,8 +23,10 @@ public class EngagementService {
         this.clock = clock;
     }
 
-    public Engagement create(String title, Instant dueAt, Priority priority) {
-        return repository.save(Engagement.open(title, dueAt, priority, clock.instant()));
+    /** Creating the same id again returns the stored engagement, so a client can safely retry. */
+    public Engagement create(UUID id, String title, Instant dueAt, Priority priority) {
+        return repository.findById(id)
+                .orElseGet(() -> repository.save(Engagement.open(id, title, dueAt, priority, clock.instant())));
     }
 
     @Transactional(readOnly = true)
