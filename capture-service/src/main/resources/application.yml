@@ -1,0 +1,29 @@
+spring:
+  application:
+    name: capture-service
+  config:
+    import: ${CONFIG_SOURCE:configserver:http://localhost:8888}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      # Loads the suggestions of a page of captures in one query instead of one per capture.
+      hibernate.default_batch_fetch_size: 50
+  cloud:
+    openfeign:
+      client:
+        config:
+          default:
+            connect-timeout: 2000
+            read-timeout: 5000
+
+eureka:
+  instance:
+    metadata-map:
+      exposed: "true"
+
+capto:
+  default-time-zone: Africa/Tunis
+  gemini:
+    timeout: 30s
