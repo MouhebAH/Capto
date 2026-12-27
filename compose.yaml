@@ -20,6 +20,20 @@ services:
       <<: *healthcheck
       test: ["CMD-SHELL", "pg_isready -U capto -d task"]
 
+  capture-db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: capture
+      POSTGRES_USER: capto
+      POSTGRES_PASSWORD: ${CAPTURE_DB_PASSWORD:-capto}
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - capture-data:/var/lib/postgresql/data
+    healthcheck:
+      <<: *healthcheck
+      test: ["CMD-SHELL", "pg_isready -U capto -d capture"]
+
   config-service:
     build:
       context: .
@@ -85,5 +99,27 @@ services:
       <<: *healthcheck
       test: ["CMD", "wget", "-qO-", "http://localhost:8081/actuator/health"]
 
+  capture-service:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+      args:
+        SERVICE: capture-service
+    environment:
+      CONFIG_SOURCE: configserver:http://config-service:8888
+      EUREKA_URL: http://discovery-service:8761/eureka
+      CAPTURE_DB_URL: jdbc:postgresql://capture-db:5432/capture
+      CAPTURE_DB_PASSWORD: ${CAPTURE_DB_PASSWORD:-capto}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+    depends_on:
+      discovery-service:
+        condition: service_healthy
+      capture-db:
+        condition: service_healthy
+    healthcheck:
+      <<: *healthcheck
+      test: ["CMD", "wget", "-qO-", "http://localhost:8082/actuator/health"]
+
 volumes:
   task-data:
+  capture-data:

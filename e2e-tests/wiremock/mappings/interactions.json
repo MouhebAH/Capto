@@ -1,0 +1,31 @@
+{
+  "request": {
+    "method": "POST",
+    "url": "/v1beta/interactions",
+    "headers": {
+      "x-goog-api-key": {
+        "equalTo": "fake-key"
+      }
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "jsonBody": {
+      "status": "completed",
+      "steps": [
+        {
+          "type": "model_output",
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"tasks\": [{\"title\": \"Submit the mini project\", \"due_at\": \"2026-12-31T23:59\", \"priority\": \"HIGH\"}, {\"title\": \"Prepare the presentation\", \"priority\": \"MEDIUM\"}]}"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}
