@@ -111,6 +111,7 @@ services:
       CAPTURE_DB_URL: jdbc:postgresql://capture-db:5432/capture
       CAPTURE_DB_PASSWORD: ${CAPTURE_DB_PASSWORD:-capto}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODELS: ${GEMINI_MODELS:-gemini-3.8-flash,gemini-3.5-flash-lite}
     depends_on:
       discovery-service:
         condition: service_healthy
