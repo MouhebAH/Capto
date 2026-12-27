@@ -1,35 +1,126 @@
 # Capto
 
-Capto turns the messages we receive every day (announcements, emails, chats) into deadlines and reminders.
-You paste a message, an AI model suggests what you have to do and by when, and you confirm each suggestion before it is saved.
+**Paste any message. Capto finds what you have to do, and by when.**
 
-Built with Spring Boot 4.2, Spring Cloud 2026.0, Java 21 and PostgreSQL.
+Class announcements, emails and chats are full of deadlines that are easy to miss. Capto reads the message with an AI model and suggests tasks with their dates. You correct, accept or reject each one, and Capto follows it until it is done.
 
-## Services
+> **Status: MVP in progress.** Messages, suggestions and engagements work through the API. Reminders, user accounts and the web page come next, see the [roadmap](#roadmap).
 
-| Service | Port | Role |
+- [How it works](#how-it-works)
+- [Architecture](#architecture)
+- [Architecture choices](#architecture-choices)
+- [Getting started](#getting-started)
+- [Configuration](#configuration)
+- [API](#api)
+- [Tests](#tests)
+- [Contributing](#contributing)
+- [Roadmap](#roadmap)
+
+## How it works
+
+1. **Capture.** You paste a message. It is saved, then analyzed by Gemini.
+2. **Suggest.** Each task found becomes a suggestion with a title, a deadline and a priority. A suggestion that looks like something you already have to do is marked as a possible duplicate.
+3. **Decide.** You accept a suggestion, corrected if needed, or reject it. Nothing is added without your decision.
+4. **Follow.** An accepted suggestion becomes an *engagement*, listed by nearest deadline until you complete it.
+5. **Remind** *(planned)*. Capto emails you before the deadline.
+
+## Architecture
+
+Solid lines are built, dashed lines are planned.
+
+```mermaid
+flowchart LR
+    client([Client]) --> gateway[gateway-service]
+    gateway --> capture[capture-service]
+    gateway --> task[task-service]
+    capture -->|OpenFeign| task
+    capture -->|HTTPS| gemini[[Gemini API]]
+    capture --> captureDb[(capture)]
+    task --> taskDb[(task)]
+
+    task -.->|EngagementConfirme| rabbit{{RabbitMQ}}
+    rabbit -.-> reminder[reminder-service]
+    reminder -.-> reminderDb[(reminder)]
+    reminder -.-> mail[[Email]]
+    client -.->|sign in| keycloak[Keycloak]
+
+    classDef planned stroke-dasharray: 5 5
+    class rabbit,reminder,reminderDb,mail,keycloak planned
+```
+
+Every service also reads its settings from config-service at startup and finds the others through discovery-service.
+
+| Service | Port | Responsibility |
 |---|---|---|
-| config-service | 8888 | Settings shared by all services |
+| config-service | 8888 | Settings of all the services |
 | discovery-service | 8761 | Eureka registry |
-| gateway-service | 8080 | Single entry point, routes built from the registry |
-| task-service | 8081 | Engagements: what has to be done, and before when |
-| capture-service | 8082 | Pasted messages and the tasks Gemini finds in them |
+| gateway-service | 8080 | Single entry point |
+| task-service | 8081 | `Engagement`: what has to be done, before when |
+| capture-service | 8082 | `Capture` and `Suggestion`: messages and the tasks found in them |
 
-The next steps are listed in the [roadmap](docs/roadmap.md).
+### From a message to an engagement
 
-A service is reachable at `/api/<service-name>/**` once it registers in Eureka with the metadata `exposed: "true"`. No route is declared by hand.
+```mermaid
+sequenceDiagram
+    actor User
+    participant Capture as capture-service
+    participant Gemini
+    participant Task as task-service
 
-## Run
+    User->>Capture: paste a message
+    Capture->>Capture: save the message
+    Capture->>Gemini: extract the tasks
+    Gemini-->>Capture: tasks as JSON
+    Capture->>Task: open engagements?
+    Task-->>Capture: engagements
+    Capture-->>User: suggestions, duplicates marked
+    User->>Capture: accept a suggestion
+    Capture->>Task: create the engagement
+    Task-->>Capture: created
+    Capture-->>User: suggestion accepted
+```
 
-Requires Java 21, Docker and a [Gemini API key](https://aistudio.google.com).
+### Inside a service
+
+task-service and capture-service have the same four packages. Dependencies point towards the domain, so the business rules are tested without Spring, a database or the network.
+
+| Package | Content |
+|---|---|
+| `domain` | Entities and business rules, in plain Java |
+| `application` | Use cases, and the interfaces they need from outside |
+| `infrastructure` | Implementations of these interfaces: JPA, OpenFeign, Gemini |
+| `web` | REST controllers, DTOs and error handling |
+
+## Architecture choices
+
+| Choice | Reason |
+|---|---|
+| **One database per service** | A service can change its tables without breaking another. Data is only shared through the APIs. |
+| **Routes built from Eureka** | A new service needs no change in the gateway. It is published only if it registers with `exposed: "true"`, so an internal service is never open by accident. |
+| **Synchronous call to check duplicates** | The user is waiting for the suggestions, and the duplicates are part of the answer. If task-service is down, the suggestions are still returned, with `duplicatesChecked: false`. |
+| **Asynchronous event for reminders** *(planned)* | Planning an email must not slow down or block the confirmation of a task. |
+| **The AI only suggests** | A model can misread a date. The user confirms every engagement, and Capto remembers which suggestions had to be corrected. |
+| **Message saved before the analysis** | AI models can be overloaded. The message is never lost and the analysis can be started again. |
+| **Several Gemini models, in order** | When one is overloaded or out of quota, the next one answers. |
+| **The engagement takes the id of the suggestion** | If a network failure hides the answer, accepting again does not create a second engagement. |
+| **Flyway owns the schema** | Every change of the database is versioned. Hibernate only validates. |
+| **Keycloak for the accounts** *(planned)* | Passwords and tokens are left to a proven server. The gateway and the services only check the JWT. |
+
+**Stack:** Java 21, Spring Boot 4.2, Spring Cloud 2026.0, PostgreSQL 17, Flyway, OpenFeign, Docker Compose, Testcontainers.
+
+## Getting started
+
+You need Java 21, Docker and a [Gemini API key](https://aistudio.google.com). The free tier is enough.
 
 ```sh
-cp .env.example .env   # then set GEMINI_API_KEY
+git clone https://github.com/MouhebAH/Capto.git
+cd Capto
+cp .env.example .env            # then set GEMINI_API_KEY
 ./mvnw package -DskipTests
 docker compose up --build
 ```
 
-The API is on http://localhost:8080 and the Eureka dashboard on http://localhost:8761.
+Once the services are registered on http://localhost:8761, paste a first message:
 
 ```sh
 curl -X POST http://localhost:8080/api/capture-service/captures \
@@ -37,9 +128,28 @@ curl -X POST http://localhost:8080/api/capture-service/captures \
   -d '{"text": "The report is due on Thursday before midnight.", "source": "ANNOUNCEMENT"}'
 ```
 
-On the free tier, Google may use the messages to improve its products. `GEMINI_MODELS` changes the models, tried in order when one is overloaded.
+`docker compose down` stops everything and keeps the data. Add `-v` to delete it.
 
-## Capture API
+> The API has no authentication yet ([#11](https://github.com/MouhebAH/Capto/issues/11)). Do not expose it on a public network.
+
+## Configuration
+
+Set these variables in `.env`. The settings of each service are in [`config-service`](config-service/src/main/resources/configurations).
+
+| Variable | Default | |
+|---|---|---|
+| `GEMINI_API_KEY` | | Without it, messages are saved but not analyzed |
+| `GEMINI_MODELS` | `gemini-3.8-flash,gemini-3.5-flash-lite` | Models, in the order they are tried |
+| `TASK_DB_PASSWORD` | `capto` | Password of the task database |
+| `CAPTURE_DB_PASSWORD` | `capto` | Password of the capture database |
+
+Messages are sent to Google with `store: false`. On the free tier, Google may still use them to improve its products, so avoid sensitive content.
+
+## API
+
+All paths start with `http://localhost:8080/api/<service-name>`. Errors follow [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457).
+
+### capture-service
 
 | Method | Path | |
 |---|---|---|
@@ -47,13 +157,13 @@ On the free tier, Google may use the messages to improve its products. `GEMINI_M
 | GET | `/captures?page=0&size=20` | List, most recent first |
 | GET | `/captures/{id}` | Read |
 | POST | `/captures/{id}/analysis` | Analyze again after a failure |
-| POST | `/captures/{id}/suggestions/{id}/accept` | Create the engagement, with the values confirmed by the user |
-| POST | `/captures/{id}/suggestions/{id}/reject` | Ignore the suggestion |
+| POST | `/captures/{id}/suggestions/{suggestionId}/accept` | Create the engagement with the confirmed values |
+| POST | `/captures/{id}/suggestions/{suggestionId}/reject` | Ignore the suggestion |
 | DELETE | `/captures/{id}` | Delete, the engagements already created are kept |
 
-capture-service calls task-service with OpenFeign, first to mark the suggestions that already exist (`duplicateOf`), then to create an accepted engagement.
+`source` is `ANNOUNCEMENT`, `EMAIL`, `CHAT` or `OTHER`. Dates are read in `Africa/Tunis` unless the request contains another `timeZone`.
 
-## Engagement API
+### task-service
 
 | Method | Path | |
 |---|---|---|
@@ -67,10 +177,38 @@ capture-service calls task-service with OpenFeign, first to mark the suggestions
 
 ## Tests
 
-```sh
-./mvnw test           # unit
-./mvnw verify         # unit + integration, on a real PostgreSQL
-./mvnw verify -Pe2e   # everything, plus journeys through the full stack
-```
+| Level | Checks | Command |
+|---|---|---|
+| Unit | Business rules, controllers, Gemini answers | `./mvnw test` |
+| Integration | Each service with a real PostgreSQL, the other services simulated | `./mvnw verify` |
+| End to end | Full journeys through the gateway, on the stack of `compose.yaml` | `./mvnw verify -Pe2e` |
 
-Integration and end-to-end tests need Docker. Stop the running stack before the end-to-end test, both use port 8080. Gemini is replaced by a fake server in every test.
+Each command also runs the levels above it. Integration and end-to-end tests need Docker, and the end-to-end tests need ports 8080, 8761, 5432 and 5433 free. Gemini is always simulated: no test needs a key.
+
+## Contributing
+
+1. **Issue.** Every change starts with a labelled issue that gives its context, tasks and acceptance criteria.
+2. **Branch.** Named after its content: `feature/…`, `fix/…`, `docs/…`.
+3. **Commits.** [Conventional Commits](https://www.conventionalcommits.org), for example `feat(task): …`. One commit, one purpose.
+4. **Pull request.** Opened against `main`, labelled, and linked to its issues with `Closes #…`. `./mvnw verify -Pe2e` must pass.
+5. **Merge.** With a merge commit. Nobody pushes to `main` directly.
+
+A new service is a Maven module that follows the four packages above, with its settings in config-service, its own database and its entry in `compose.yaml`.
+
+## Roadmap
+
+**Done**
+
+- Dynamic gateway, central configuration and discovery
+- Engagements and their deadlines
+- Suggestions from a pasted message, with duplicate check
+
+**MVP**
+
+- Reminders by email: [#9](https://github.com/MouhebAH/Capto/issues/9), [#10](https://github.com/MouhebAH/Capto/issues/10)
+- Accounts and private data: [#11](https://github.com/MouhebAH/Capto/issues/11), [#12](https://github.com/MouhebAH/Capto/issues/12)
+- Web page and usage figures: [#13](https://github.com/MouhebAH/Capto/issues/13), [#14](https://github.com/MouhebAH/Capto/issues/14)
+
+**Later**
+
+- Mobile app, WhatsApp and Gmail connection, photo and voice capture, calendar sync
