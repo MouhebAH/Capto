@@ -1,0 +1,14 @@
+server:
+  port: 8082
+
+spring:
+  datasource:
+    url: ${CAPTURE_DB_URL:jdbc:postgresql://localhost:5433/capture}
+    username: ${CAPTURE_DB_USER:capto}
+    password: ${CAPTURE_DB_PASSWORD:capto}
+
+capto:
+  gemini:
+    api-key: ${GEMINI_API_KEY:}
+    base-url: ${GEMINI_URL:https://generativelanguage.googleapis.com}
+    models: ${GEMINI_MODELS:gemini-3.8-flash,gemini-3.5-flash-lite}

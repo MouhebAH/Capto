@@ -29,8 +29,8 @@ public record Engagement(
         title = title.strip();
     }
 
-    public static Engagement open(String title, Instant dueAt, Priority priority, Instant now) {
-        return new Engagement(UUID.randomUUID(), title, dueAt, priority, EngagementStatus.OPEN, now, null);
+    public static Engagement open(UUID id, String title, Instant dueAt, Priority priority, Instant now) {
+        return new Engagement(id, title, dueAt, priority, EngagementStatus.OPEN, now, null);
     }
 
     public Engagement edit(String newTitle, Instant newDueAt, Priority newPriority) {

@@ -22,6 +22,7 @@
         <module>discovery-service</module>
         <module>gateway-service</module>
         <module>task-service</module>
+        <module>capture-service</module>
     </modules>
 
     <properties>

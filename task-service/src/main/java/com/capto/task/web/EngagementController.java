@@ -32,8 +32,9 @@ class EngagementController {
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    EngagementResponse create(@Valid @RequestBody EngagementRequest request) {
-        return EngagementResponse.from(service.create(request.title(), request.dueAt(), request.priority()));
+    EngagementResponse create(@Valid @RequestBody CreateEngagementRequest request) {
+        UUID id = request.id() == null ? UUID.randomUUID() : request.id();
+        return EngagementResponse.from(service.create(id, request.title(), request.dueAt(), request.priority()));
     }
 
     @GetMapping

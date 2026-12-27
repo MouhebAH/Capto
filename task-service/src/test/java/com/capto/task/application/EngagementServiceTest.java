@@ -28,15 +28,26 @@ class EngagementServiceTest {
 
     @Test
     void storesTheNewEngagementWithItsCreationDate() {
-        Engagement created = service.create("Submit the report", DEADLINE, Priority.HIGH);
+        Engagement created = service.create(UUID.randomUUID(), "Submit the report", DEADLINE, Priority.HIGH);
 
         assertThat(created.createdAt()).isEqualTo(NOW);
         assertThat(repository.findById(created.id())).contains(created);
     }
 
     @Test
+    void creatingTheSameIdAgainKeepsTheFirstEngagement() {
+        Engagement first = service.create(UUID.randomUUID(), "Submit the report", DEADLINE, Priority.HIGH);
+        service.complete(first.id());
+
+        Engagement retried = service.create(first.id(), "Submit the report", DEADLINE, Priority.HIGH);
+
+        assertThat(retried.status()).isEqualTo(EngagementStatus.DONE);
+        assertThat(repository.store).hasSize(1);
+    }
+
+    @Test
     void storesTheCompletion() {
-        UUID id = service.create("Submit the report", DEADLINE, Priority.HIGH).id();
+        UUID id = service.create(UUID.randomUUID(), "Submit the report", DEADLINE, Priority.HIGH).id();
 
         service.complete(id);
 

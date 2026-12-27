@@ -1,0 +1,15 @@
+# Replaces Gemini by a fake server, so the tests need no key and always get the same answer.
+# Paths are relative to the root of the project.
+services:
+  gemini:
+    image: wiremock/wiremock:3.13.2
+    volumes:
+      - ./e2e-tests/wiremock:/home/wiremock:ro
+
+  capture-service:
+    environment:
+      GEMINI_API_KEY: fake-key
+      GEMINI_URL: http://gemini:8080
+    depends_on:
+      gemini:
+        condition: service_healthy

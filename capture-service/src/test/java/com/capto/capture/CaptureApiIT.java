@@ -1,0 +1,200 @@
+package com.capto.capture;
+
+import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+import static com.github.tomakehurst.wiremock.client.WireMock.equalTo;
+import static com.github.tomakehurst.wiremock.client.WireMock.get;
+import static com.github.tomakehurst.wiremock.client.WireMock.matchingJsonPath;
+import static com.github.tomakehurst.wiremock.client.WireMock.okJson;
+import static com.github.tomakehurst.wiremock.client.WireMock.post;
+import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
+import static com.github.tomakehurst.wiremock.client.WireMock.serverError;
+import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
+import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
+import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.wireMockConfig;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+/** Uses a real PostgreSQL. Gemini and task-service are simulated over HTTP. */
+@SpringBootTest(properties = {
+        "spring.cloud.config.enabled=false",
+        "CONFIG_SOURCE=file:../config-service/src/main/resources/configurations/",
+        "eureka.client.enabled=false",
+        "capto.gemini.api-key=test-key",
+        "capto.gemini.models=test-model"})
+@AutoConfigureMockMvc
+@Testcontainers
+class CaptureApiIT {
+
+    private static final String EXISTING = "11111111-1111-1111-1111-111111111111";
+
+    @Container
+    @ServiceConnection
+    static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:17-alpine");
+
+    @RegisterExtension
+    static final WireMockExtension REMOTE =
+            WireMockExtension.newInstance().options(wireMockConfig().dynamicPort()).build();
+
+    @Autowired
+    private MockMvc mvc;
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    @Autowired
+    private JsonMapper json;
+
+    @DynamicPropertySource
+    static void remoteServices(DynamicPropertyRegistry properties) {
+        properties.add("capto.gemini.base-url", REMOTE::baseUrl);
+        properties.add("spring.cloud.discovery.client.simple.instances.task-service[0].uri", REMOTE::baseUrl);
+    }
+
+    @BeforeEach
+    void setUp() {
+        jdbc.update("DELETE FROM capture");
+        geminiAnswers("""
+                {"tasks": [
+                  {"title": "Submit the report", "due_at": "2026-12-31T23:59", "priority": "HIGH"},
+                  {"title": "Prepare the slides", "priority": "MEDIUM"}]}
+                """);
+        REMOTE.stubFor(get(urlPathEqualTo("/engagements")).withQueryParam("status", equalTo("OPEN"))
+                .willReturn(okJson("""
+                        {"items": [{"id": "%s", "title": "Submit report", "dueAt": "2026-12-31T20:00:00Z"}],
+                         "page": 0, "size": 100, "total": 1}
+                        """.formatted(EXISTING))));
+        REMOTE.stubFor(post(urlEqualTo("/engagements")).willReturn(okJson("{}").withStatus(201)));
+    }
+
+    @Test
+    void storesTheSuggestionsAndTheirPossibleDuplicates() throws Exception {
+        String id = submit().get("id").asString();
+
+        JsonNode capture = call(200, "GET", "/captures/" + id, null);
+
+        assertThat(capture.get("status").asString()).isEqualTo("ANALYZED");
+        assertThat(capture.get("duplicatesChecked").asBoolean()).isTrue();
+        JsonNode report = capture.get("suggestions").get(0);
+        assertThat(report.get("dueAt").asString()).isEqualTo("2026-12-31T22:59:00Z");
+        assertThat(report.get("duplicateOf").asString()).isEqualTo(EXISTING);
+        JsonNode slides = capture.get("suggestions").get(1);
+        assertThat(slides.get("dueAt").isNull()).isTrue();
+        assertThat(slides.get("duplicateOf").isNull()).isTrue();
+    }
+
+    @Test
+    void acceptingCreatesTheEngagementOnce() throws Exception {
+        JsonNode capture = submit();
+        String slides = capture.get("suggestions").get(1).get("id").asString();
+        String accept = "/captures/%s/suggestions/%s/accept".formatted(capture.get("id").asString(), slides);
+        String body = """
+                {"title": "Prepare the slides", "dueAt": "2027-01-05T18:00:00Z", "priority": "MEDIUM"}
+                """;
+
+        call(200, "POST", accept, body);
+        call(409, "POST", accept, body);
+
+        JsonNode stored = call(200, "GET", "/captures/" + capture.get("id").asString(), null);
+        assertThat(stored.get("suggestions").get(0).get("status").asString()).isEqualTo("PENDING");
+        assertThat(stored.get("suggestions").get(1).get("status").asString()).isEqualTo("ACCEPTED");
+        assertThat(stored.get("suggestions").get(1).get("edited").asBoolean()).isTrue();
+        REMOTE.verify(1, postRequestedFor(urlEqualTo("/engagements"))
+                .withRequestBody(matchingJsonPath("$.id", equalTo(slides)))
+                .withRequestBody(matchingJsonPath("$.dueAt", equalTo("2027-01-05T18:00:00Z"))));
+    }
+
+    @Test
+    void theSuggestionCanBeAcceptedLaterWhenTaskServiceFails() throws Exception {
+        JsonNode capture = submit();
+        String suggestion = capture.get("suggestions").get(0).get("id").asString();
+        String accept = "/captures/%s/suggestions/%s/accept".formatted(capture.get("id").asString(), suggestion);
+        String body = """
+                {"title": "Submit the report", "dueAt": "2026-12-31T22:59:00Z", "priority": "HIGH"}
+                """;
+        REMOTE.stubFor(post(urlEqualTo("/engagements")).willReturn(serverError()));
+        call(503, "POST", accept, body);
+
+        REMOTE.stubFor(post(urlEqualTo("/engagements")).willReturn(okJson("{}").withStatus(201)));
+        JsonNode accepted = call(200, "POST", accept, body).get("suggestions").get(0);
+
+        assertThat(accepted.get("status").asString()).isEqualTo("ACCEPTED");
+        assertThat(accepted.get("edited").asBoolean()).isFalse();
+    }
+
+    @Test
+    void aFailedAnalysisCanBeRetried() throws Exception {
+        REMOTE.stubFor(post(urlEqualTo("/v1beta/interactions")).willReturn(serverError()));
+        JsonNode failed = submit();
+        assertThat(failed.get("status").asString()).isEqualTo("FAILED");
+
+        geminiAnswers("{\"tasks\": [{\"title\": \"Submit the report\", \"priority\": \"HIGH\"}]}");
+        JsonNode retried = call(200, "POST", "/captures/" + failed.get("id").asString() + "/analysis", null);
+
+        assertThat(retried.get("status").asString()).isEqualTo("ANALYZED");
+        assertThat(retried.get("suggestions")).hasSize(1);
+    }
+
+    @Test
+    void listsAndDeletesCaptures() throws Exception {
+        submit();
+        String latest = submit().get("id").asString();
+
+        JsonNode page = call(200, "GET", "/captures?size=1", null);
+        assertThat(page.get("total").asInt()).isEqualTo(2);
+        assertThat(page.get("items").get(0).get("id").asString()).isEqualTo(latest);
+        assertThat(page.get("items").get(0).get("suggestions")).hasSize(2);
+
+        mvc.perform(delete("/captures/{id}", latest)).andExpect(status().isNoContent());
+        call(404, "GET", "/captures/" + latest, null);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM suggestion WHERE capture_id = ?", Integer.class,
+                UUID.fromString(latest))).isZero();
+    }
+
+    private JsonNode submit() throws Exception {
+        return call(201, "POST", "/captures", """
+                {"text": "The report is due on 31 December. Prepare the slides.", "source": "ANNOUNCEMENT"}
+                """);
+    }
+
+    private JsonNode call(int expectedStatus, String method, String uri, String body) throws Exception {
+        MockHttpServletRequestBuilder builder = request(HttpMethod.valueOf(method), uri);
+        if (body != null) {
+            builder.contentType(MediaType.APPLICATION_JSON).content(body);
+        }
+        String response = mvc.perform(builder).andExpect(status().is(expectedStatus))
+                .andReturn().getResponse().getContentAsString();
+        return json.readTree(response);
+    }
+
+    private void geminiAnswers(String text) {
+        REMOTE.stubFor(post(urlEqualTo("/v1beta/interactions")).willReturn(okJson(json.writeValueAsString(
+                Map.of("status", "completed", "steps", List.of(Map.of("type", "model_output",
+                        "content", List.of(Map.of("type", "text", "text", text)))))))));
+    }
+}

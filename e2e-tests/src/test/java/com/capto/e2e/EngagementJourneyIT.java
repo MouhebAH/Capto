@@ -4,54 +4,33 @@ import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.web.client.RestClient;
-import org.testcontainers.containers.ComposeContainer;
-import org.testcontainers.containers.wait.strategy.Wait;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
+import tools.jackson.databind.JsonNode;
 
-import java.io.File;
-import java.time.Duration;
-import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** Runs the real stack from compose.yaml and only talks to the gateway, as a client would. */
-@Testcontainers
 class EngagementJourneyIT {
 
-    private static final String GATEWAY = "gateway-service";
-    private static final int GATEWAY_PORT = 8080;
-
-    @Container
-    static final ComposeContainer STACK = new ComposeContainer(new File("../compose.yaml"))
-            .withBuild(true)
-            .withExposedService(GATEWAY, GATEWAY_PORT, Wait.forHttp("/api/task-service/engagements")
-                    .forStatusCode(200)
-                    .withStartupTimeout(Duration.ofMinutes(4)));
+    private final RestClient tasks = CaptoStack.client("task-service");
 
     @Test
     void followsAnEngagementFromCreationToCompletion() {
-        RestClient client = RestClient.create("http://%s:%d/api/task-service/engagements".formatted(
-                STACK.getServiceHost(GATEWAY, GATEWAY_PORT), STACK.getServicePort(GATEWAY, GATEWAY_PORT)));
-
-        var created = client.post().contentType(MediaType.APPLICATION_JSON)
-                .body(Map.of("title", "Submit the report", "dueAt", "2026-12-31T23:59:00+01:00", "priority", "HIGH"))
-                .retrieve().toEntity(Map.class);
+        var created = tasks.post().uri("/engagements").contentType(MediaType.APPLICATION_JSON)
+                .body(Map.of("title", "Call the bank", "dueAt", "2027-01-15T10:00:00+01:00", "priority", "LOW"))
+                .retrieve().toEntity(JsonNode.class);
         assertThat(created.getStatusCode()).isEqualTo(HttpStatus.CREATED);
-        Object id = created.getBody().get("id");
+        String id = created.getBody().get("id").asString();
+        assertThat(ids("OPEN")).contains(id);
 
-        assertThat(ids(client, "OPEN")).containsExactly(id);
+        tasks.post().uri("/engagements/{id}/complete", id).retrieve().toBodilessEntity();
 
-        client.post().uri("/{id}/complete", id).retrieve().toBodilessEntity();
-
-        assertThat(ids(client, "OPEN")).isEmpty();
-        assertThat(ids(client, "DONE")).containsExactly(id);
+        assertThat(ids("OPEN")).doesNotContain(id);
+        assertThat(ids("DONE")).contains(id);
     }
 
-    @SuppressWarnings("unchecked")
-    private static List<Object> ids(RestClient client, String status) {
-        Map<String, Object> page = client.get().uri("?status={status}", status).retrieve().body(Map.class);
-        return ((List<Map<String, Object>>) page.get("items")).stream().map(item -> item.get("id")).toList();
+    private Iterable<String> ids(String status) {
+        return tasks.get().uri("/engagements?status={status}", status).retrieve().body(JsonNode.class)
+                .get("items").valueStream().map(item -> item.get("id").asString()).toList();
     }
 }
