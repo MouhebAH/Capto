@@ -23,6 +23,7 @@
         <module>gateway-service</module>
         <module>task-service</module>
         <module>capture-service</module>
+        <module>reminder-service</module>
     </modules>
 
     <properties>
