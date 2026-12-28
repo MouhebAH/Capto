@@ -4,7 +4,7 @@
 
 Class announcements, emails and chats are full of deadlines that are easy to miss. Capto reads the message with an AI model and suggests tasks with their dates. You correct, accept or reject each one, and Capto follows it until it is done.
 
-> **Status: MVP in progress.** Messages, suggestions and engagements work through the API. Reminders, user accounts and the web page come next, see the [roadmap](#roadmap).
+> **Status: MVP in progress.** Messages, suggestions, engagements and email reminders work through the API. User accounts and the web page come next, see the [roadmap](#roadmap).
 
 - [How it works](#how-it-works)
 - [Architecture](#architecture)
@@ -22,7 +22,7 @@ Class announcements, emails and chats are full of deadlines that are easy to mis
 2. **Suggest.** Each task found becomes a suggestion with a title, a deadline and a priority. A suggestion that looks like something you already have to do is marked as a possible duplicate.
 3. **Decide.** You accept a suggestion, corrected if needed, or reject it. Nothing is added without your decision.
 4. **Follow.** An accepted suggestion becomes an *engagement*, listed by nearest deadline until you complete it.
-5. **Remind** *(planned)*. Capto emails you before the deadline.
+5. **Remind.** Capto emails you one day and two hours before the deadline, unless it is already done.
 
 ## Architecture
 
@@ -37,15 +37,16 @@ flowchart LR
     capture -->|HTTPS| gemini[[Gemini API]]
     capture --> captureDb[(capture)]
     task --> taskDb[(task)]
+    gateway --> reminder[reminder-service]
+    task -->|events| rabbit{{RabbitMQ}}
+    rabbit --> reminder
+    reminder --> reminderDb[(reminder)]
+    reminder -->|SMTP| mail[[Email]]
 
-    task -.->|EngagementConfirme| rabbit{{RabbitMQ}}
-    rabbit -.-> reminder[reminder-service]
-    reminder -.-> reminderDb[(reminder)]
-    reminder -.-> mail[[Email]]
     client -.->|sign in| keycloak[Keycloak]
 
     classDef planned stroke-dasharray: 5 5
-    class rabbit,reminder,reminderDb,mail,keycloak planned
+    class keycloak planned
 ```
 
 Every service also reads its settings from config-service at startup and finds the others through discovery-service.
@@ -57,6 +58,7 @@ Every service also reads its settings from config-service at startup and finds t
 | gateway-service | 8080 | Single entry point |
 | task-service | 8081 | `Engagement`: what has to be done, before when |
 | capture-service | 8082 | `Capture` and `Suggestion`: messages and the tasks found in them |
+| reminder-service | 8083 | `Rappel`: emails sent before the deadlines |
 
 ### From a message to an engagement
 
@@ -80,15 +82,41 @@ sequenceDiagram
     Capture-->>User: suggestion accepted
 ```
 
+### From an engagement to a reminder
+
+```mermaid
+sequenceDiagram
+    participant Task as task-service
+    participant Rabbit as RabbitMQ
+    participant Reminder as reminder-service
+    actor User
+
+    Task->>Task: save the engagement and its event together
+    Task->>Rabbit: publish the event
+    Rabbit-->>Task: stored in a queue
+    Task->>Task: delete the event
+    Rabbit->>Reminder: deliver
+    Reminder->>Reminder: plan or cancel the reminders
+    Note over Reminder: when the time comes
+    Reminder->>User: email
+```
+
+task-service publishes on the exchange `capto.engagements`:
+
+| Event | Routing key | Sent when an engagement is | Effect |
+|---|---|---|---|
+| `EngagementConfirme` | `engagement.confirme` | created, edited or reopened | Plans the reminders, again if the deadline changed |
+| `EngagementCloture` | `engagement.cloture` | completed or deleted | Cancels the reminders not sent yet |
+
 ### Inside a service
 
-task-service and capture-service have the same four packages. Dependencies point towards the domain, so the business rules are tested without Spring, a database or the network.
+task-service, capture-service and reminder-service have the same four packages. Dependencies point towards the domain, so the business rules are tested without Spring, a database or the network.
 
 | Package | Content |
 |---|---|
 | `domain` | Entities and business rules, in plain Java |
 | `application` | Use cases, and the interfaces they need from outside |
-| `infrastructure` | Implementations of these interfaces: JPA, OpenFeign, Gemini |
+| `infrastructure` | Implementations of these interfaces: JPA, OpenFeign, Gemini, RabbitMQ, email |
 | `web` | REST controllers, DTOs and error handling |
 
 ## Architecture choices
@@ -98,7 +126,10 @@ task-service and capture-service have the same four packages. Dependencies point
 | **One database per service** | A service can change its tables without breaking another. Data is only shared through the APIs. |
 | **Routes built from Eureka** | A new service needs no change in the gateway. It is published only if it registers with `exposed: "true"`, so an internal service is never open by accident. |
 | **Synchronous call to check duplicates** | The user is waiting for the suggestions, and the duplicates are part of the answer. If task-service is down, the suggestions are still returned, with `duplicatesChecked: false`. |
-| **Asynchronous event for reminders** *(planned)* | Planning an email must not slow down or block the confirmation of a task. |
+| **Asynchronous events for reminders** | Planning an email must not slow down or block the confirmation of a task, even when reminder-service or RabbitMQ is down. |
+| **Events saved with the engagement** | An event is written in the same transaction, then sent to RabbitMQ and deleted once a queue has it. None is lost, and none announces a change that was not saved. |
+| **Events numbered** | RabbitMQ can deliver an event twice or late. reminder-service ignores one that is not newer than the last. A message it cannot process goes to a dead letter queue. |
+| **A reminder rather twice than never** | An email is recorded after the mail server accepts it. Only a crash between the two could repeat it. When the mail server is down, Capto tries again every 5 minutes until the deadline. |
 | **The AI only suggests** | A model can misread a date. The user confirms every engagement, and Capto remembers which suggestions had to be corrected. |
 | **Message saved before the analysis** | AI models can be overloaded. The message is never lost and the analysis can be started again. |
 | **Several Gemini models, in order** | When one is overloaded or out of quota, the next one answers. |
@@ -106,7 +137,7 @@ task-service and capture-service have the same four packages. Dependencies point
 | **Flyway owns the schema** | Every change of the database is versioned. Hibernate only validates. |
 | **Keycloak for the accounts** *(planned)* | Passwords and tokens are left to a proven server. The gateway and the services only check the JWT. |
 
-**Stack:** Java 21, Spring Boot 4.2, Spring Cloud 2026.0, PostgreSQL 17, Flyway, OpenFeign, Docker Compose, Testcontainers.
+**Stack:** Java 21, Spring Boot 4.2, Spring Cloud 2026.0, PostgreSQL 17, Flyway, OpenFeign, RabbitMQ, Docker Compose, Testcontainers.
 
 ## Getting started
 
@@ -128,6 +159,14 @@ curl -X POST http://localhost:8080/api/capture-service/captures \
   -d '{"text": "The report is due on Thursday before midnight.", "source": "ANNOUNCEMENT"}'
 ```
 
+Then open the local tools:
+
+| | |
+|---|---|
+| Eureka, registered services | http://localhost:8761 |
+| Mailpit, emails sent by Capto | http://localhost:8025 |
+| RabbitMQ, exchanges and queues (`capto` / `capto`) | http://localhost:15672 |
+
 `docker compose down` stops everything and keeps the data. Add `-v` to delete it.
 
 > The API has no authentication yet ([#11](https://github.com/MouhebAH/Capto/issues/11)). Do not expose it on a public network.
@@ -142,6 +181,15 @@ Set these variables in `.env`. The settings of each service are in [`config-serv
 | `GEMINI_MODELS` | `gemini-3.8-flash,gemini-3.5-flash-lite` | Models, in the order they are tried |
 | `TASK_DB_PASSWORD` | `capto` | Password of the task database |
 | `CAPTURE_DB_PASSWORD` | `capto` | Password of the capture database |
+| `REMINDER_DB_PASSWORD` | `capto` | Password of the reminder database |
+| `RABBITMQ_PASSWORD` | `capto` | Password of RabbitMQ |
+| `REMINDERS_BEFORE` | `1d,2h` | How long before the deadline each reminder is sent |
+| `REMINDER_RECIPIENT` | `me@capto.local` | Address that receives the reminders |
+| `MAIL_HOST`, `MAIL_PORT` | Mailpit | Mail server |
+| `MAIL_SECURE` | `false` | `true` to sign in and encrypt with STARTTLS |
+| `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM` | | Account that sends the reminders |
+
+By default the emails stay in Mailpit. [`.env.example`](.env.example) shows how to send real ones with Gmail.
 
 Messages are sent to Google with `store: false`. On the free tier, Google may still use them to improve its products, so avoid sensitive content.
 
@@ -175,15 +223,23 @@ All paths start with `http://localhost:8080/api/<service-name>`. Errors follow [
 | POST | `/engagements/{id}/reopen` | Reopen |
 | DELETE | `/engagements/{id}` | Delete |
 
+### reminder-service
+
+| Method | Path | |
+|---|---|---|
+| GET | `/rappels?status=PLANNED&page=0&size=20` | List, earliest first |
+
+`status` is `PLANNED`, `SENT`, `CANCELLED` or `MISSED`, when the deadline passed before the email could be sent.
+
 ## Tests
 
 | Level | Checks | Command |
 |---|---|---|
 | Unit | Business rules, controllers, Gemini answers | `./mvnw test` |
-| Integration | Each service with a real PostgreSQL, the other services simulated | `./mvnw verify` |
+| Integration | Each service with real PostgreSQL, RabbitMQ and mail servers, the other services simulated | `./mvnw verify` |
 | End to end | Full journeys through the gateway, on the stack of `compose.yaml` | `./mvnw verify -Pe2e` |
 
-Each command also runs the levels above it. Integration and end-to-end tests need Docker, and the end-to-end tests need ports 8080, 8761, 5432 and 5433 free. Gemini is always simulated: no test needs a key.
+Each command also runs the levels above it. Integration and end-to-end tests need Docker, and the end-to-end tests need the ports of `compose.yaml` free. Gemini is always simulated: no test needs a key.
 
 ## Contributing
 
@@ -202,10 +258,10 @@ A new service is a Maven module that follows the four packages above, with its s
 - Dynamic gateway, central configuration and discovery
 - Engagements and their deadlines
 - Suggestions from a pasted message, with duplicate check
+- Reminders by email
 
 **MVP**
 
-- Reminders by email: [#9](https://github.com/MouhebAH/Capto/issues/9), [#10](https://github.com/MouhebAH/Capto/issues/10)
 - Accounts and private data: [#11](https://github.com/MouhebAH/Capto/issues/11), [#12](https://github.com/MouhebAH/Capto/issues/12)
 - Web page and usage figures: [#13](https://github.com/MouhebAH/Capto/issues/13), [#14](https://github.com/MouhebAH/Capto/issues/14)
 
