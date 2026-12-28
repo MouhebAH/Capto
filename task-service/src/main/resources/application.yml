@@ -7,6 +7,21 @@ spring:
     open-in-view: false
     hibernate:
       ddl-auto: validate
+  rabbitmq:
+    publisher-confirm-type: correlated
+    publisher-returns: true
+    template:
+      mandatory: true
+
+capto:
+  outbox:
+    publish-interval: 1s
+
+management:
+  health:
+    # Engagements can be managed while RabbitMQ is down, so it does not make the service unhealthy.
+    rabbit:
+      enabled: false
 
 eureka:
   instance:
