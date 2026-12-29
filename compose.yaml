@@ -34,6 +34,44 @@ services:
       <<: *healthcheck
       test: ["CMD-SHELL", "pg_isready -U capto -d capture"]
 
+  reminder-db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: reminder
+      POSTGRES_USER: capto
+      POSTGRES_PASSWORD: ${REMINDER_DB_PASSWORD:-capto}
+    ports:
+      - "127.0.0.1:5434:5432"
+    volumes:
+      - reminder-data:/var/lib/postgresql/data
+    healthcheck:
+      <<: *healthcheck
+      test: ["CMD-SHELL", "pg_isready -U capto -d reminder"]
+
+  rabbitmq:
+    image: rabbitmq:4-management-alpine
+    # RabbitMQ stores its data under its host name, which must stay the same.
+    hostname: rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: capto
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-capto}
+    ports:
+      - "127.0.0.1:5672:5672"
+      - "127.0.0.1:15672:15672"
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    healthcheck:
+      <<: *healthcheck
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_port_connectivity"]
+      timeout: 10s
+
+  # Receives the emails in development instead of sending them, and shows them on port 8025.
+  mailpit:
+    image: axllent/mailpit:v1.35.1
+    ports:
+      - "127.0.0.1:1025:1025"
+      - "127.0.0.1:8025:8025"
+
   config-service:
     build:
       context: .
@@ -90,6 +128,8 @@ services:
       EUREKA_URL: http://discovery-service:8761/eureka
       TASK_DB_URL: jdbc:postgresql://task-db:5432/task
       TASK_DB_PASSWORD: ${TASK_DB_PASSWORD:-capto}
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-capto}
     depends_on:
       discovery-service:
         condition: service_healthy
@@ -121,6 +161,40 @@ services:
       <<: *healthcheck
       test: ["CMD", "wget", "-qO-", "http://localhost:8082/actuator/health"]
 
+  reminder-service:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+      args:
+        SERVICE: reminder-service
+    environment:
+      CONFIG_SOURCE: configserver:http://config-service:8888
+      EUREKA_URL: http://discovery-service:8761/eureka
+      REMINDER_DB_URL: jdbc:postgresql://reminder-db:5432/reminder
+      REMINDER_DB_PASSWORD: ${REMINDER_DB_PASSWORD:-capto}
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-capto}
+      REMINDERS_BEFORE: ${REMINDERS_BEFORE:-1d,2h}
+      REMINDER_RECIPIENT: ${REMINDER_RECIPIENT:-me@capto.local}
+      MAIL_HOST: ${MAIL_HOST:-mailpit}
+      MAIL_PORT: ${MAIL_PORT:-1025}
+      MAIL_SECURE: ${MAIL_SECURE:-false}
+      MAIL_USERNAME: ${MAIL_USERNAME:-}
+      MAIL_PASSWORD: ${MAIL_PASSWORD:-}
+      MAIL_FROM: ${MAIL_FROM:-capto@capto.local}
+    depends_on:
+      discovery-service:
+        condition: service_healthy
+      reminder-db:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      <<: *healthcheck
+      test: ["CMD", "wget", "-qO-", "http://localhost:8083/actuator/health"]
+
 volumes:
   task-data:
   capture-data:
+  reminder-data:
+  rabbitmq-data:

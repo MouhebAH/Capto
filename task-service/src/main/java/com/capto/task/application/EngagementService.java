@@ -9,24 +9,25 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.UUID;
-import java.util.function.UnaryOperator;
 
 @Service
 @Transactional
 public class EngagementService {
 
     private final EngagementRepository repository;
+    private final EngagementEvents events;
     private final Clock clock;
 
-    public EngagementService(EngagementRepository repository, Clock clock) {
+    public EngagementService(EngagementRepository repository, EngagementEvents events, Clock clock) {
         this.repository = repository;
+        this.events = events;
         this.clock = clock;
     }
 
     /** Creating the same id again returns the stored engagement, so a client can safely retry. */
     public Engagement create(UUID id, String title, Instant dueAt, Priority priority) {
         return repository.findById(id)
-                .orElseGet(() -> repository.save(Engagement.open(id, title, dueAt, priority, clock.instant())));
+                .orElseGet(() -> confirm(Engagement.open(id, title, dueAt, priority, clock.instant())));
     }
 
     @Transactional(readOnly = true)
@@ -40,24 +41,29 @@ public class EngagementService {
     }
 
     public Engagement edit(UUID id, String title, Instant dueAt, Priority priority) {
-        return change(id, engagement -> engagement.edit(title, dueAt, priority));
+        return confirm(get(id).edit(title, dueAt, priority));
     }
 
     public Engagement complete(UUID id) {
-        return change(id, engagement -> engagement.complete(clock.instant()));
+        Engagement completed = repository.save(get(id).complete(clock.instant()));
+        events.closed(id);
+        return completed;
     }
 
     public Engagement reopen(UUID id) {
-        return change(id, Engagement::reopen);
+        return confirm(get(id).reopen());
     }
 
     public void delete(UUID id) {
         if (!repository.deleteById(id)) {
             throw new EngagementNotFoundException(id);
         }
+        events.closed(id);
     }
 
-    private Engagement change(UUID id, UnaryOperator<Engagement> change) {
-        return repository.save(change.apply(get(id)));
+    private Engagement confirm(Engagement engagement) {
+        Engagement saved = repository.save(engagement);
+        events.confirmed(saved);
+        return saved;
     }
 }

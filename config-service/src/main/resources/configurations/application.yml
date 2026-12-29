@@ -1,3 +1,9 @@
+spring:
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    username: ${RABBITMQ_USER:capto}
+    password: ${RABBITMQ_PASSWORD:capto}
+
 eureka:
   client:
     service-url:

@@ -1,4 +1,5 @@
 # Replaces Gemini by a fake server, so the tests need no key and always get the same answer.
+# Reminders are checked every second, to not wait for them.
 # Paths are relative to the root of the project.
 services:
   gemini:
@@ -13,3 +14,12 @@ services:
     depends_on:
       gemini:
         condition: service_healthy
+
+  reminder-service:
+    environment:
+      REMINDERS_BEFORE: 1h
+      CAPTO_REMINDERS_CHECK_INTERVAL: 1s
+      REMINDER_RECIPIENT: user@capto.test
+      MAIL_HOST: mailpit
+      MAIL_PORT: 1025
+      MAIL_SECURE: "false"

@@ -13,6 +13,8 @@ final class CaptoStack {
 
     private static final String GATEWAY = "gateway-service";
     private static final int GATEWAY_PORT = 8080;
+    private static final String MAILBOX = "mailpit";
+    private static final int MAILBOX_PORT = 8025;
     private static final Duration STARTUP_TIMEOUT = Duration.ofMinutes(4);
 
     private static final ComposeContainer STACK =
@@ -23,7 +25,10 @@ final class CaptoStack {
                                     .withStartupTimeout(STARTUP_TIMEOUT))
                             .withStrategy(Wait.forHttp("/api/capture-service/captures")
                                     .withStartupTimeout(STARTUP_TIMEOUT))
-                            .withStartupTimeout(STARTUP_TIMEOUT));
+                            .withStrategy(Wait.forHttp("/api/reminder-service/rappels")
+                                    .withStartupTimeout(STARTUP_TIMEOUT))
+                            .withStartupTimeout(STARTUP_TIMEOUT))
+                    .withExposedService(MAILBOX, MAILBOX_PORT);
 
     static {
         STACK.start();
@@ -36,5 +41,10 @@ final class CaptoStack {
     static RestClient client(String service) {
         return RestClient.create("http://%s:%d/api/%s".formatted(STACK.getServiceHost(GATEWAY, GATEWAY_PORT),
                 STACK.getServicePort(GATEWAY, GATEWAY_PORT), service));
+    }
+
+    static RestClient mailbox() {
+        return RestClient.create("http://%s:%d/api/v1".formatted(STACK.getServiceHost(MAILBOX, MAILBOX_PORT),
+                STACK.getServicePort(MAILBOX, MAILBOX_PORT)));
     }
 }

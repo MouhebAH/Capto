@@ -1,0 +1,42 @@
+spring:
+  application:
+    name: reminder-service
+  config:
+    import: ${CONFIG_SOURCE:configserver:http://localhost:8888}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  rabbitmq:
+    listener:
+      simple:
+        # After these attempts the message goes to the dead letter queue.
+        default-requeue-rejected: false
+        retry:
+          enabled: true
+          max-retries: 4
+          initial-interval: 1s
+          multiplier: 3
+          max-interval: 20s
+  mail:
+    properties:
+      mail.smtp.connectiontimeout: 5000
+      mail.smtp.timeout: 5000
+      mail.smtp.writetimeout: 5000
+
+eureka:
+  instance:
+    metadata-map:
+      exposed: "true"
+
+management:
+  health:
+    # Reminders are sent later when the mail server is down, so it does not make the service unhealthy.
+    mail:
+      enabled: false
+
+capto:
+  reminders:
+    check-interval: 30s
+    retry-delay: 5m
+    time-zone: Africa/Tunis
