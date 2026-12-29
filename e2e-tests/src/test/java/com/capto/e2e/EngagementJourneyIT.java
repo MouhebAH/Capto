@@ -12,7 +12,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class EngagementJourneyIT {
 
-    private final RestClient tasks = CaptoStack.client("task-service");
+    private final String token = CaptoStack.signUp("engagement@capto.test");
+    private final RestClient tasks = CaptoStack.client("task-service", token);
 
     @Test
     void followsAnEngagementFromCreationToCompletion() {

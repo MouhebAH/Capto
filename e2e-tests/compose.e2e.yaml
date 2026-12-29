@@ -1,6 +1,11 @@
 # Replaces Gemini by a fake server, so the tests need no key and always get the same answer.
 # Reminders are checked every second, to not wait for them.
 # Paths are relative to the root of the project.
+x-local-mail: &local-mail
+  MAIL_HOST: mailpit
+  MAIL_PORT: 1025
+  MAIL_SECURE: "false"
+
 services:
   gemini:
     image: wiremock/wiremock:3.13.2
@@ -15,11 +20,13 @@ services:
       gemini:
         condition: service_healthy
 
+  keycloak:
+    environment:
+      <<: *local-mail
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+
   reminder-service:
     environment:
+      <<: *local-mail
       REMINDERS_BEFORE: 1h
       CAPTO_REMINDERS_CHECK_INTERVAL: 1s
-      REMINDER_RECIPIENT: user@capto.test
-      MAIL_HOST: mailpit
-      MAIL_PORT: 1025
-      MAIL_SECURE: "false"
