@@ -8,6 +8,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -25,8 +27,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+import static com.capto.capture.SignedInUser.MOUHEB;
+import static com.capto.capture.SignedInUser.as;
 import static com.github.tomakehurst.wiremock.client.WireMock.equalTo;
 import static com.github.tomakehurst.wiremock.client.WireMock.get;
+import static com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.matchingJsonPath;
 import static com.github.tomakehurst.wiremock.client.WireMock.okJson;
 import static com.github.tomakehurst.wiremock.client.WireMock.post;
@@ -36,6 +41,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
 import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.wireMockConfig;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.anonymous;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -48,6 +54,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "capto.gemini.api-key=test-key",
         "capto.gemini.models=test-model"})
 @AutoConfigureMockMvc
+@Import(SignedInUser.class)
 @Testcontainers
 class CaptureApiIT {
 
@@ -176,6 +183,42 @@ class CaptureApiIT {
                 UUID.fromString(latest))).isZero();
     }
 
+    @Test
+    void callsTaskServiceWithTheTokenOfTheUser() throws Exception {
+        submit();
+
+        REMOTE.verify(getRequestedFor(urlPathEqualTo("/engagements"))
+                .withHeader(HttpHeaders.AUTHORIZATION, equalTo("Bearer token")));
+        REMOTE.verify(postRequestedFor(urlEqualTo("/v1beta/interactions"))
+                .withoutHeader(HttpHeaders.AUTHORIZATION));
+    }
+
+    @Test
+    void hidesTheCapturesOfAnotherUser() throws Exception {
+        JsonNode capture = submit();
+        String uri = "/captures/" + capture.get("id").asString();
+        String suggestion = uri + "/suggestions/" + capture.get("suggestions").get(0).get("id").asString();
+        String accept = """
+                {"title": "Stolen", "dueAt": "2026-12-31T22:59:00Z", "priority": "HIGH"}
+                """;
+
+        assertThat(call("sarra", 200, "GET", "/captures", null).get("total").asInt()).isZero();
+        call("sarra", 404, "GET", uri, null);
+        call("sarra", 404, "POST", uri + "/analysis", null);
+        call("sarra", 404, "POST", suggestion + "/accept", accept);
+        call("sarra", 404, "POST", suggestion + "/reject", null);
+        call("sarra", 404, "DELETE", uri, null);
+
+        assertThat(call(200, "GET", uri, null)).isEqualTo(capture);
+        REMOTE.verify(0, postRequestedFor(urlEqualTo("/engagements")));
+    }
+
+    @Test
+    void refusesARequestWithoutToken() throws Exception {
+        mvc.perform(request(HttpMethod.GET, "/captures").with(anonymous())).andExpect(status().isUnauthorized());
+        mvc.perform(request(HttpMethod.GET, "/actuator/health").with(anonymous())).andExpect(status().isOk());
+    }
+
     private JsonNode submit() throws Exception {
         return call(201, "POST", "/captures", """
                 {"text": "The report is due on 31 December. Prepare the slides.", "source": "ANNOUNCEMENT"}
@@ -183,7 +226,11 @@ class CaptureApiIT {
     }
 
     private JsonNode call(int expectedStatus, String method, String uri, String body) throws Exception {
-        MockHttpServletRequestBuilder builder = request(HttpMethod.valueOf(method), uri);
+        return call(MOUHEB, expectedStatus, method, uri, body);
+    }
+
+    private JsonNode call(String user, int expectedStatus, String method, String uri, String body) throws Exception {
+        MockHttpServletRequestBuilder builder = request(HttpMethod.valueOf(method), uri).with(as(user));
         if (body != null) {
             builder.contentType(MediaType.APPLICATION_JSON).content(body);
         }

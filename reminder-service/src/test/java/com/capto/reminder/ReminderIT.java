@@ -19,8 +19,10 @@ import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.UUID;
 
+import static com.capto.reminder.SignedInUser.as;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.anonymous;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -99,13 +101,31 @@ class ReminderIT {
         mvc.perform(get("/rappels").param("size", "0")).andExpect(status().isBadRequest());
     }
 
+    @Test
+    void hidesTheRemindersOfAnotherUser() throws Exception {
+        confirm(1, "Submit the report", inOneHourAnd(Duration.ofDays(1)));
+
+        await().untilAsserted(() -> mvc.perform(get("/rappels")).andExpect(jsonPath("$.total").value(1)));
+
+        mvc.perform(get("/rappels").with(as("sarra"))).andExpect(jsonPath("$.total").value(0));
+        mvc.perform(get("/rappels").param("status", "PLANNED").with(as("sarra")))
+                .andExpect(jsonPath("$.total").value(0));
+    }
+
+    @Test
+    void refusesARequestWithoutToken() throws Exception {
+        mvc.perform(get("/rappels").with(anonymous())).andExpect(status().isUnauthorized());
+        mvc.perform(get("/actuator/health").with(anonymous())).andExpect(status().isOk());
+    }
+
     private static Instant inOneHourAnd(Duration delay) {
         return Instant.now().plus(1, ChronoUnit.HOURS).plus(delay).truncatedTo(ChronoUnit.MILLIS);
     }
 
     private void confirm(long revision, String title, Instant dueAt) {
         send("engagement.confirme", revision, """
-                {"engagementId": "%s", "title": "%s", "dueAt": "%s"}
+                {"engagementId": "%s", "ownerId": "mouheb", "ownerEmail": "mouheb@capto.test", "title": "%s",
+                 "dueAt": "%s"}
                 """.formatted(engagement, title, dueAt));
     }
 

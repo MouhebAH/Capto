@@ -1,6 +1,7 @@
 package com.capto.task.infrastructure.messaging;
 
 import com.capto.task.application.EngagementEvents;
+import com.capto.task.application.User;
 import com.capto.task.domain.Engagement;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
@@ -27,9 +28,9 @@ class OutboxEngagementEvents implements EngagementEvents {
     }
 
     @Override
-    public void confirmed(Engagement engagement) {
-        store("engagement.confirme",
-                new EngagementConfirme(engagement.id(), engagement.title(), engagement.dueAt()));
+    public void confirmed(Engagement engagement, User owner) {
+        store("engagement.confirme", new EngagementConfirme(engagement.id(), owner.id(), owner.email(),
+                engagement.title(), engagement.dueAt()));
     }
 
     @Override

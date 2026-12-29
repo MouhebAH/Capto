@@ -25,34 +25,35 @@ class JpaEngagementRepository implements EngagementRepository {
     }
 
     @Override
-    public Engagement save(Engagement engagement) {
-        EngagementEntity entity = repository.findById(engagement.id())
-                .map(existing -> {
-                    existing.update(engagement);
-                    return existing;
-                })
-                .orElseGet(() -> new EngagementEntity(engagement));
-        return repository.save(entity).toDomain();
+    public Engagement add(Engagement engagement) {
+        return repository.save(new EngagementEntity(engagement)).toDomain();
     }
 
     @Override
-    public Optional<Engagement> findById(UUID id) {
-        return repository.findById(id).map(EngagementEntity::toDomain);
+    public Engagement update(Engagement engagement) {
+        EngagementEntity entity = repository.findByIdAndOwnerId(engagement.id(), engagement.ownerId()).orElseThrow();
+        entity.update(engagement);
+        return entity.toDomain();
     }
 
     @Override
-    public PageResult<Engagement> findAll(EngagementStatus status, int page, int size) {
+    public Optional<Engagement> find(UUID id, String ownerId) {
+        return repository.findByIdAndOwnerId(id, ownerId).map(EngagementEntity::toDomain);
+    }
+
+    @Override
+    public PageResult<Engagement> findAll(String ownerId, EngagementStatus status, int page, int size) {
         PageRequest request = PageRequest.of(page, size, NEAREST_DEADLINE_FIRST);
         Page<EngagementEntity> result = status == null
-                ? repository.findAll(request)
-                : repository.findByStatus(status, request);
+                ? repository.findByOwnerId(ownerId, request)
+                : repository.findByOwnerIdAndStatus(ownerId, status, request);
         return new PageResult<>(result.map(EngagementEntity::toDomain).getContent(), page, size,
                 result.getTotalElements());
     }
 
     @Override
-    public boolean deleteById(UUID id) {
-        return repository.findById(id)
+    public boolean delete(UUID id, String ownerId) {
+        return repository.findByIdAndOwnerId(id, ownerId)
                 .map(entity -> {
                     repository.delete(entity);
                     return true;

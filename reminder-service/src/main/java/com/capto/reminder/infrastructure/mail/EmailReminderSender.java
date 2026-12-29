@@ -27,10 +27,10 @@ class EmailReminderSender implements ReminderSender {
     }
 
     @Override
-    public void send(String title, Instant dueAt) {
+    public void send(String recipient, String title, Instant dueAt) {
         SimpleMailMessage message = new SimpleMailMessage();
         message.setFrom(properties.sender());
-        message.setTo(properties.recipient());
+        message.setTo(recipient);
         // A line break in a subject would let the title add its own headers to the email.
         message.setSubject("Reminder: " + title.replaceAll("\\p{Cntrl}+", " "));
         message.setText("""

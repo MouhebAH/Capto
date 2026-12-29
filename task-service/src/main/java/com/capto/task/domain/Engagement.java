@@ -7,6 +7,7 @@ import java.util.UUID;
 /** Something the user has to do before a deadline. Immutable: each change returns a new instance. */
 public record Engagement(
         UUID id,
+        String ownerId,
         String title,
         Instant dueAt,
         Priority priority,
@@ -16,6 +17,7 @@ public record Engagement(
 
     public Engagement {
         Objects.requireNonNull(id, "id");
+        Objects.requireNonNull(ownerId, "ownerId");
         Objects.requireNonNull(dueAt, "dueAt");
         Objects.requireNonNull(priority, "priority");
         Objects.requireNonNull(status, "status");
@@ -29,15 +31,16 @@ public record Engagement(
         title = title.strip();
     }
 
-    public static Engagement open(UUID id, String title, Instant dueAt, Priority priority, Instant now) {
-        return new Engagement(id, title, dueAt, priority, EngagementStatus.OPEN, now, null);
+    public static Engagement open(UUID id, String ownerId, String title, Instant dueAt, Priority priority,
+            Instant now) {
+        return new Engagement(id, ownerId, title, dueAt, priority, EngagementStatus.OPEN, now, null);
     }
 
     public Engagement edit(String newTitle, Instant newDueAt, Priority newPriority) {
         if (status == EngagementStatus.DONE) {
             throw new EngagementCompletedException(id);
         }
-        return new Engagement(id, newTitle, newDueAt, newPriority, status, createdAt, null);
+        return new Engagement(id, ownerId, newTitle, newDueAt, newPriority, status, createdAt, null);
     }
 
     /** Completing twice keeps the first completion date, which tells whether the deadline was met. */
@@ -45,10 +48,10 @@ public record Engagement(
         if (status == EngagementStatus.DONE) {
             return this;
         }
-        return new Engagement(id, title, dueAt, priority, EngagementStatus.DONE, createdAt, now);
+        return new Engagement(id, ownerId, title, dueAt, priority, EngagementStatus.DONE, createdAt, now);
     }
 
     public Engagement reopen() {
-        return new Engagement(id, title, dueAt, priority, EngagementStatus.OPEN, createdAt, null);
+        return new Engagement(id, ownerId, title, dueAt, priority, EngagementStatus.OPEN, createdAt, null);
     }
 }

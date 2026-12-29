@@ -39,26 +39,26 @@ public class CaptureService {
     }
 
     /** The message is saved before the analysis, so it is not lost when the AI model fails. */
-    public Capture submit(String text, CaptureSource source, ZoneId timeZone) {
-        return analyze(captures.save(Capture.submit(text, source, timeZone, clock.instant())));
+    public Capture submit(String ownerId, String text, CaptureSource source, ZoneId timeZone) {
+        return analyze(captures.save(Capture.submit(ownerId, text, source, timeZone, clock.instant())));
     }
 
-    public Capture retryAnalysis(UUID id) {
-        Capture capture = get(id);
+    public Capture retryAnalysis(String ownerId, UUID id) {
+        Capture capture = get(ownerId, id);
         capture.requireNotAnalyzed();
         return analyze(capture);
     }
 
-    public Capture get(UUID id) {
-        return captures.findById(id).orElseThrow(() -> captureNotFound(id));
+    public Capture get(String ownerId, UUID id) {
+        return captures.find(id, ownerId).orElseThrow(() -> captureNotFound(id));
     }
 
-    public PageResult<Capture> list(int page, int size) {
-        return captures.findAll(page, size);
+    public PageResult<Capture> list(String ownerId, int page, int size) {
+        return captures.findAll(ownerId, page, size);
     }
 
-    public void delete(UUID id) {
-        if (!captures.deleteById(id)) {
+    public void delete(String ownerId, UUID id) {
+        if (!captures.delete(id, ownerId)) {
             throw captureNotFound(id);
         }
     }
@@ -67,8 +67,9 @@ public class CaptureService {
      * The engagement takes the id of the suggestion: if saving the capture fails after the call to
      * task-service, accepting again does not create a second engagement.
      */
-    public Capture accept(UUID captureId, UUID suggestionId, String title, Instant dueAt, Priority priority) {
-        return change(captureId, capture -> {
+    public Capture accept(String ownerId, UUID captureId, UUID suggestionId, String title, Instant dueAt,
+            Priority priority) {
+        return change(captureId, ownerId, capture -> {
             requireSuggestion(capture, suggestionId);
             Capture accepted = capture.accept(suggestionId, title, dueAt, priority);
             engagements.create(suggestionId, title, dueAt, priority);
@@ -76,8 +77,8 @@ public class CaptureService {
         });
     }
 
-    public Capture reject(UUID captureId, UUID suggestionId) {
-        return change(captureId, capture -> {
+    public Capture reject(String ownerId, UUID captureId, UUID suggestionId) {
+        return change(captureId, ownerId, capture -> {
             requireSuggestion(capture, suggestionId);
             return capture.reject(suggestionId);
         });
@@ -90,7 +91,7 @@ public class CaptureService {
             tasks = analyzer.analyze(capture.text(), capture.createdAt(), capture.timeZone());
         } catch (AnalysisException exception) {
             log.warn("Analysis of capture {} failed: {}", capture.id(), exception.getMessage(), exception.getCause());
-            return change(capture.id(), Capture::failed);
+            return change(capture.id(), capture.ownerId(), Capture::failed);
         }
 
         List<ExistingEngagement> existing = List.of();
@@ -104,7 +105,7 @@ public class CaptureService {
 
         List<Suggestion> suggestions = suggest(tasks, existing);
         boolean checked = duplicatesChecked;
-        return change(capture.id(), current -> current.analyzed(suggestions, checked));
+        return change(capture.id(), capture.ownerId(), current -> current.analyzed(suggestions, checked));
     }
 
     private static List<Suggestion> suggest(List<ExtractedTask> tasks, List<ExistingEngagement> existing) {
@@ -114,9 +115,9 @@ public class CaptureService {
                 .toList();
     }
 
-    private Capture change(UUID id, UnaryOperator<Capture> change) {
+    private Capture change(UUID id, String ownerId, UnaryOperator<Capture> change) {
         return transaction.execute(status -> {
-            Capture current = captures.findByIdForUpdate(id).orElseThrow(() -> captureNotFound(id));
+            Capture current = captures.findForUpdate(id, ownerId).orElseThrow(() -> captureNotFound(id));
             return captures.save(change.apply(current));
         });
     }

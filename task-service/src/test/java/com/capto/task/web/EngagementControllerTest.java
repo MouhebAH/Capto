@@ -1,11 +1,14 @@
 package com.capto.task.web;
 
+import com.capto.task.SignedInUser;
 import com.capto.task.application.EngagementNotFoundException;
 import com.capto.task.application.EngagementService;
 import com.capto.task.domain.EngagementCompletedException;
+import com.capto.task.infrastructure.SecurityConfiguration;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -13,6 +16,7 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import java.util.UUID;
 
+import static com.capto.task.SignedInUser.MOUHEB;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -26,6 +30,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "spring.cloud.config.enabled=false",
         "CONFIG_SOURCE=file:../config-service/src/main/resources/configurations/",
         "eureka.client.enabled=false"})
+@Import({SecurityConfiguration.class, SignedInUser.class})
 class EngagementControllerTest {
 
     private static final UUID ID = UUID.randomUUID();
@@ -62,7 +67,7 @@ class EngagementControllerTest {
 
     @Test
     void returnsNotFoundForAnUnknownEngagement() throws Exception {
-        given(service.get(ID)).willThrow(new EngagementNotFoundException(ID));
+        given(service.get(MOUHEB, ID)).willThrow(new EngagementNotFoundException(ID));
 
         mvc.perform(get("/engagements/{id}", ID))
                 .andExpect(status().isNotFound())
@@ -71,7 +76,7 @@ class EngagementControllerTest {
 
     @Test
     void returnsConflictWhenTheEngagementCannotBeEdited() throws Exception {
-        given(service.edit(any(), any(), any(), any()))
+        given(service.edit(any(), any(), any(), any(), any()))
                 .willThrow(new EngagementCompletedException(ID))
                 .willThrow(new OptimisticLockingFailureException("stale version"));
 

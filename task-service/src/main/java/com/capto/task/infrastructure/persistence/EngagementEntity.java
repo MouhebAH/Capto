@@ -21,6 +21,9 @@ class EngagementEntity {
     @Id
     private UUID id;
 
+    @Column(nullable = false, updatable = false)
+    private String ownerId;
+
     @Column(nullable = false, length = 200)
     private String title;
 
@@ -48,6 +51,7 @@ class EngagementEntity {
 
     EngagementEntity(Engagement engagement) {
         this.id = engagement.id();
+        this.ownerId = engagement.ownerId();
         this.createdAt = engagement.createdAt();
         update(engagement);
     }
@@ -61,6 +65,6 @@ class EngagementEntity {
     }
 
     Engagement toDomain() {
-        return new Engagement(id, title, dueAt, priority, status, createdAt, completedAt);
+        return new Engagement(id, ownerId, title, dueAt, priority, status, createdAt, completedAt);
     }
 }

@@ -11,8 +11,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class CaptureJourneyIT {
 
-    private final RestClient captures = CaptoStack.client("capture-service");
-    private final RestClient tasks = CaptoStack.client("task-service");
+    private final String token = CaptoStack.signUp("capture@capto.test");
+    private final RestClient captures = CaptoStack.client("capture-service", token);
+    private final RestClient tasks = CaptoStack.client("task-service", token);
 
     @Test
     void turnsAPastedMessageIntoAnEngagement() {

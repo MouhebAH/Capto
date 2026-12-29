@@ -15,8 +15,11 @@ import static org.awaitility.Awaitility.await;
 /** In this stack, reminders are sent one hour before the deadline. */
 class ReminderJourneyIT {
 
-    private final RestClient tasks = CaptoStack.client("task-service");
-    private final RestClient reminders = CaptoStack.client("reminder-service");
+    private static final String EMAIL = "reminder@capto.test";
+
+    private final String token = CaptoStack.signUp(EMAIL);
+    private final RestClient tasks = CaptoStack.client("task-service", token);
+    private final RestClient reminders = CaptoStack.client("reminder-service", token);
     private final RestClient mailbox = CaptoStack.mailbox();
 
     @Test
@@ -49,6 +52,7 @@ class ReminderJourneyIT {
     private long emailsAbout(String title) {
         return mailbox.get().uri("/messages").retrieve().body(JsonNode.class).get("messages").valueStream()
                 .filter(email -> email.get("Subject").asString().equals("Reminder: " + title))
+                .filter(email -> email.get("To").get(0).get("Address").asString().equals(EMAIL))
                 .count();
     }
 }

@@ -4,7 +4,7 @@
 
 Class announcements, emails and chats are full of deadlines that are easy to miss. Capto reads the message with an AI model and suggests tasks with their dates. You correct, accept or reject each one, and Capto follows it until it is done.
 
-> **Status: MVP in progress.** Messages, suggestions, engagements and email reminders work through the API. User accounts and the web page come next, see the [roadmap](#roadmap).
+> **Status: MVP in progress.** Accounts, messages, suggestions, engagements and email reminders work through the API. The web page comes next, see the [roadmap](#roadmap).
 
 - [How it works](#how-it-works)
 - [Architecture](#architecture)
@@ -26,8 +26,6 @@ Class announcements, emails and chats are full of deadlines that are easy to mis
 
 ## Architecture
 
-Solid lines are built, dashed lines are planned.
-
 ```mermaid
 flowchart LR
     client([Client]) --> gateway[gateway-service]
@@ -43,19 +41,16 @@ flowchart LR
     reminder --> reminderDb[(reminder)]
     reminder -->|SMTP| mail[[Email]]
 
-    client -.->|sign in| keycloak[Keycloak]
-
-    classDef planned stroke-dasharray: 5 5
-    class keycloak planned
+    client -->|sign in| keycloak[Keycloak]
 ```
 
-Every service also reads its settings from config-service at startup and finds the others through discovery-service.
+The gateway and the three services behind it check the tokens signed by Keycloak. Every service also reads its settings from config-service at startup and finds the others through discovery-service.
 
 | Service | Port | Responsibility |
 |---|---|---|
 | config-service | 8888 | Settings of all the services |
 | discovery-service | 8761 | Eureka registry |
-| gateway-service | 8080 | Single entry point |
+| gateway-service | 8080 | Single entry point, refuses requests without a valid token |
 | task-service | 8081 | `Engagement`: what has to be done, before when |
 | capture-service | 8082 | `Capture` and `Suggestion`: messages and the tasks found in them |
 | reminder-service | 8083 | `Rappel`: emails sent before the deadlines |
@@ -108,6 +103,30 @@ task-service publishes on the exchange `capto.engagements`:
 | `EngagementConfirme` | `engagement.confirme` | created, edited or reopened | Plans the reminders, again if the deadline changed |
 | `EngagementCloture` | `engagement.cloture` | completed or deleted | Cancels the reminders not sent yet |
 
+### Accounts and private data
+
+```mermaid
+sequenceDiagram
+    actor User
+    participant Keycloak
+    participant Gateway as gateway-service
+    participant Capture as capture-service
+    participant Task as task-service
+
+    User->>Keycloak: sign up or sign in
+    Keycloak-->>User: signed JWT, valid for 5 minutes
+    User->>Gateway: request with the JWT
+    Gateway->>Gateway: check the JWT
+    Gateway->>Capture: same request, same JWT
+    Capture->>Capture: check the JWT, read the user
+    Capture->>Task: call with the JWT of the user
+    Task->>Task: check the JWT, search only their data
+```
+
+The check covers the signature, the expiry date, the issuer and the audience `capto-api`. The public keys come from Keycloak, so no secret is shared.
+
+Two claims are used: `sub` is the owner of the data, `email` receives the reminders. The owner is never read from the request.
+
 ### Inside a service
 
 task-service, capture-service and reminder-service have the same four packages. Dependencies point towards the domain, so the business rules are tested without Spring, a database or the network.
@@ -135,9 +154,13 @@ task-service, capture-service and reminder-service have the same four packages. 
 | **Several Gemini models, in order** | When one is overloaded or out of quota, the next one answers. |
 | **The engagement takes the id of the suggestion** | If a network failure hides the answer, accepting again does not create a second engagement. |
 | **Flyway owns the schema** | Every change of the database is versioned. Hibernate only validates. |
-| **Keycloak for the accounts** *(planned)* | Passwords and tokens are left to a proven server. The gateway and the services only check the JWT. |
+| **Keycloak for the accounts** | Passwords, sign up, email verification and tokens are left to a proven server. Capto never sees a password. |
+| **JWT checked by the gateway and by each service** | A service stays protected when it is called without the gateway. |
+| **Token of the user forwarded between services** | capture-service has no special rights: task-service only gives it what the user can see. |
+| **404 for the data of someone else** | Every search includes the owner. The answer does not reveal that the data exists. |
+| **Verified email required** | Nobody can send reminders to an address that is not theirs. |
 
-**Stack:** Java 21, Spring Boot 4.2, Spring Cloud 2026.0, PostgreSQL 17, Flyway, OpenFeign, RabbitMQ, Docker Compose, Testcontainers.
+**Stack:** Java 21, Spring Boot 4.2, Spring Cloud 2026.0, PostgreSQL 17, Flyway, OpenFeign, RabbitMQ, Keycloak, Docker Compose, Testcontainers.
 
 ## Getting started
 
@@ -151,13 +174,26 @@ cp .env.example .env            # then set GEMINI_API_KEY
 docker compose up --build
 ```
 
-Once the services are registered on http://localhost:8761, paste a first message:
+Wait until the services are registered on http://localhost:8761, then:
 
-```sh
-curl -X POST http://localhost:8080/api/capture-service/captures \
-  -H 'Content-Type: application/json' \
-  -d '{"text": "The report is due on Thursday before midnight.", "source": "ANNOUNCEMENT"}'
-```
+1. **Sign up** on the [account page](http://localhost:8180/realms/capto/account), with *Register*. Open the verification email in [Mailpit](http://localhost:8025) and choose your password.
+2. **Get a token**, valid for 5 minutes:
+
+   ```sh
+   TOKEN=$(curl -s http://localhost:8180/realms/capto/protocol/openid-connect/token \
+     -d grant_type=password -d client_id=capto-dev \
+     -d username=you@example.com --data-urlencode 'password=your password' \
+     | sed 's/.*"access_token":"\([^"]*\)".*/\1/')
+   ```
+
+3. **Paste a first message**:
+
+   ```sh
+   curl -X POST http://localhost:8080/api/capture-service/captures \
+     -H "Authorization: Bearer $TOKEN" \
+     -H 'Content-Type: application/json' \
+     -d '{"text": "The report is due on Thursday before midnight.", "source": "ANNOUNCEMENT"}'
+   ```
 
 Then open the local tools:
 
@@ -165,11 +201,12 @@ Then open the local tools:
 |---|---|
 | Eureka, registered services | http://localhost:8761 |
 | Mailpit, emails sent by Capto | http://localhost:8025 |
+| Keycloak, users and settings (`admin` / `admin`) | http://localhost:8180 |
 | RabbitMQ, exchanges and queues (`capto` / `capto`) | http://localhost:15672 |
 
 `docker compose down` stops everything and keeps the data. Add `-v` to delete it.
 
-> The API has no authentication yet ([#11](https://github.com/MouhebAH/Capto/issues/11)). Do not expose it on a public network.
+> This setup is for local development. Before putting Capto online: start Keycloak in production mode with HTTPS, delete the client `capto-dev`, which exists to get a token from the command line, and change every default password.
 
 ## Configuration
 
@@ -183,11 +220,14 @@ Set these variables in `.env`. The settings of each service are in [`config-serv
 | `CAPTURE_DB_PASSWORD` | `capto` | Password of the capture database |
 | `REMINDER_DB_PASSWORD` | `capto` | Password of the reminder database |
 | `RABBITMQ_PASSWORD` | `capto` | Password of RabbitMQ |
+| `KEYCLOAK_ADMIN_PASSWORD` | `admin` | Password of the Keycloak administrator |
+| `KEYCLOAK_DB_PASSWORD` | `keycloak` | Password of the Keycloak database |
 | `REMINDERS_BEFORE` | `1d,2h` | How long before the deadline each reminder is sent |
-| `REMINDER_RECIPIENT` | `me@capto.local` | Address that receives the reminders |
 | `MAIL_HOST`, `MAIL_PORT` | Mailpit | Mail server |
 | `MAIL_SECURE` | `false` | `true` to sign in and encrypt with STARTTLS |
-| `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM` | | Account that sends the reminders |
+| `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM` | | Account that sends the emails |
+
+The passwords and the realm are only read at the first start, when the data is created. The realm is in [`docker/keycloak`](docker/keycloak/capto-realm.json).
 
 By default the emails stay in Mailpit. [`.env.example`](.env.example) shows how to send real ones with Gmail.
 
@@ -195,7 +235,7 @@ Messages are sent to Google with `store: false`. On the free tier, Google may st
 
 ## API
 
-All paths start with `http://localhost:8080/api/<service-name>`. Errors follow [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457).
+All paths start with `http://localhost:8080/api/<service-name>`. Every request needs the header `Authorization: Bearer <token>`, and only reaches the data of its user. Errors follow [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457).
 
 ### capture-service
 
@@ -259,10 +299,10 @@ A new service is a Maven module that follows the four packages above, with its s
 - Engagements and their deadlines
 - Suggestions from a pasted message, with duplicate check
 - Reminders by email
+- Accounts and private data
 
 **MVP**
 
-- Accounts and private data: [#11](https://github.com/MouhebAH/Capto/issues/11), [#12](https://github.com/MouhebAH/Capto/issues/12)
 - Web page and usage figures: [#13](https://github.com/MouhebAH/Capto/issues/13), [#14](https://github.com/MouhebAH/Capto/issues/14)
 
 **Later**

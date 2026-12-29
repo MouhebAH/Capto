@@ -1,4 +1,11 @@
 spring:
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${KEYCLOAK_ISSUER:http://localhost:8180/realms/capto}
+          jwk-set-uri: ${KEYCLOAK_JWKS_URL:http://localhost:8180/realms/capto/protocol/openid-connect/certs}
+          audiences: capto-api
   rabbitmq:
     host: ${RABBITMQ_HOST:localhost}
     username: ${RABBITMQ_USER:capto}

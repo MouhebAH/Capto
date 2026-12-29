@@ -15,6 +15,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class TrackedEngagementTest {
 
+    private static final Owner OWNER = new Owner("mouheb", "mouheb@capto.test");
     private static final Instant NOW = Instant.parse("2026-12-28T10:00:00Z");
     private static final Instant DEADLINE = Instant.parse("2026-12-31T23:00:00Z");
     private static final Instant DAY_BEFORE = DEADLINE.minus(Duration.ofDays(1));
@@ -22,7 +23,8 @@ class TrackedEngagementTest {
     private static final List<Duration> DELAYS = List.of(Duration.ofHours(2), Duration.ofDays(1));
 
     private final TrackedEngagement engagement =
-            TrackedEngagement.unknown(UUID.randomUUID()).confirmed("Submit the report", DEADLINE, 1, DELAYS, NOW);
+            TrackedEngagement.unknown(UUID.randomUUID())
+                    .confirmed(OWNER, "Submit the report", DEADLINE, 1, DELAYS, NOW);
 
     @Test
     void plansOneReminderPerDelay() {
@@ -33,7 +35,7 @@ class TrackedEngagementTest {
     @Test
     void skipsTheRemindersWhoseTimeHasPassed() {
         TrackedEngagement urgent = TrackedEngagement.unknown(UUID.randomUUID())
-                .confirmed("Submit the report", NOW.plus(Duration.ofHours(5)), 1, DELAYS, NOW);
+                .confirmed(OWNER, "Submit the report", NOW.plus(Duration.ofHours(5)), 1, DELAYS, NOW);
 
         assertThat(urgent.rappels()).extracting(Rappel::sendAt).containsExactly(NOW.plus(Duration.ofHours(3)));
     }
@@ -42,21 +44,21 @@ class TrackedEngagementTest {
     void ignoresAnEventReceivedTwiceOrLate() {
         TrackedEngagement closed = engagement.closed(5);
 
-        assertThat(engagement.confirmed("Submit the report", DEADLINE, 1, DELAYS, NOW)).isEqualTo(engagement);
-        assertThat(closed.confirmed("Submit the report", DEADLINE, 4, DELAYS, NOW)).isEqualTo(closed);
+        assertThat(engagement.confirmed(OWNER, "Submit the report", DEADLINE, 1, DELAYS, NOW)).isEqualTo(engagement);
+        assertThat(closed.confirmed(OWNER, "Submit the report", DEADLINE, 4, DELAYS, NOW)).isEqualTo(closed);
     }
 
     @Test
     void aNewDeadlineReplacesThePlannedReminders() {
-        TrackedEngagement moved = engagement.confirmed("Submit the report", DEADLINE.plus(Duration.ofDays(7)), 2,
-                DELAYS, NOW);
+        TrackedEngagement moved = engagement.confirmed(OWNER, "Submit the report", DEADLINE.plus(Duration.ofDays(7)),
+                2, DELAYS, NOW);
 
         assertThat(statuses(moved)).containsExactly(CANCELLED, CANCELLED, PLANNED, PLANNED);
     }
 
     @Test
     void aNewTitleKeepsTheReminders() {
-        TrackedEngagement renamed = engagement.confirmed("Submit it", DEADLINE, 2, DELAYS, NOW);
+        TrackedEngagement renamed = engagement.confirmed(OWNER, "Submit it", DEADLINE, 2, DELAYS, NOW);
 
         assertThat(renamed.title()).isEqualTo("Submit it");
         assertThat(renamed.rappels()).isEqualTo(engagement.rappels());
@@ -72,7 +74,7 @@ class TrackedEngagementTest {
     @Test
     void reopeningDoesNotRepeatASentReminder() {
         TrackedEngagement reopened = engagement.reminded(DAY_BEFORE).closed(2)
-                .confirmed("Submit the report", DEADLINE, 3, DELAYS, DAY_BEFORE.plusSeconds(60));
+                .confirmed(OWNER, "Submit the report", DEADLINE, 3, DELAYS, DAY_BEFORE.plusSeconds(60));
 
         assertThat(statuses(reopened)).containsExactly(SENT, CANCELLED, PLANNED);
         assertThat(reopened.rappels().getLast().sendAt()).isEqualTo(TWO_HOURS_BEFORE);

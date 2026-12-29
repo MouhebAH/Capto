@@ -10,7 +10,9 @@ import tools.jackson.databind.json.JsonMapper;
 
 import java.util.UUID;
 
+import static com.capto.task.SignedInUser.as;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.anonymous;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -107,6 +109,44 @@ class EngagementApiIT {
         mvc.perform(delete("/engagements/{id}", id)).andExpect(status().isNotFound());
 
         assertThat(jdbc.queryForObject("SELECT count(*) FROM engagement", Integer.class)).isZero();
+    }
+
+    @Test
+    void hidesTheEngagementsOfAnotherUser() throws Exception {
+        String id = create("Submit the report", "2026-12-31T22:59:00Z");
+        String edit = body("Stolen", "2026-12-31T20:00:00Z");
+
+        mvc.perform(get("/engagements").with(as("sarra"))).andExpect(jsonPath("$.total").value(0));
+        mvc.perform(get("/engagements").param("status", "OPEN").with(as("sarra")))
+                .andExpect(jsonPath("$.total").value(0));
+        mvc.perform(get("/engagements/{id}", id).with(as("sarra"))).andExpect(status().isNotFound());
+        mvc.perform(put("/engagements/{id}", id).with(as("sarra"))
+                .contentType(MediaType.APPLICATION_JSON).content(edit)).andExpect(status().isNotFound());
+        mvc.perform(post("/engagements/{id}/complete", id).with(as("sarra"))).andExpect(status().isNotFound());
+        mvc.perform(post("/engagements/{id}/reopen", id).with(as("sarra"))).andExpect(status().isNotFound());
+        mvc.perform(delete("/engagements/{id}", id).with(as("sarra"))).andExpect(status().isNotFound());
+
+        mvc.perform(get("/engagements/{id}", id))
+                .andExpect(jsonPath("$.title").value("Submit the report"))
+                .andExpect(jsonPath("$.status").value("OPEN"));
+    }
+
+    @Test
+    void neverReplacesTheEngagementOfAnotherUserWithTheSameId() throws Exception {
+        String id = create("Submit the report", "2026-12-31T22:59:00Z");
+
+        mvc.perform(post("/engagements").with(as("sarra")).contentType(MediaType.APPLICATION_JSON).content("""
+                        {"id": "%s", "title": "Stolen", "dueAt": "2026-12-31T22:59:00Z", "priority": "LOW"}
+                        """.formatted(id)))
+                .andExpect(status().isConflict());
+
+        mvc.perform(get("/engagements/{id}", id)).andExpect(jsonPath("$.title").value("Submit the report"));
+    }
+
+    @Test
+    void refusesARequestWithoutToken() throws Exception {
+        mvc.perform(get("/engagements").with(anonymous())).andExpect(status().isUnauthorized());
+        mvc.perform(get("/actuator/health").with(anonymous())).andExpect(status().isOk());
     }
 
     private String create(String title, String dueAt) throws Exception {

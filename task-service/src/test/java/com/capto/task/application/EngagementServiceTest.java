@@ -25,6 +25,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 
 class EngagementServiceTest {
 
+    private static final User USER = new User("mouheb", "mouheb@capto.test");
     private static final Instant NOW = Instant.parse("2026-12-26T10:00:00Z");
     private static final Instant DEADLINE = Instant.parse("2026-12-31T22:59:00Z");
 
@@ -35,47 +36,47 @@ class EngagementServiceTest {
 
     @Test
     void storesTheNewEngagementWithItsCreationDate() {
-        Engagement created = service.create(UUID.randomUUID(), "Submit the report", DEADLINE, Priority.HIGH);
+        Engagement created = service.create(USER, UUID.randomUUID(), "Submit the report", DEADLINE, Priority.HIGH);
 
         assertThat(created.createdAt()).isEqualTo(NOW);
-        assertThat(repository.findById(created.id())).contains(created);
+        assertThat(repository.find(created.id(), USER.id())).contains(created);
     }
 
     @Test
     void creatingTheSameIdAgainKeepsTheFirstEngagement() {
-        Engagement first = service.create(UUID.randomUUID(), "Submit the report", DEADLINE, Priority.HIGH);
-        service.complete(first.id());
+        Engagement first = service.create(USER, UUID.randomUUID(), "Submit the report", DEADLINE, Priority.HIGH);
+        service.complete(USER.id(), first.id());
 
-        Engagement retried = service.create(first.id(), "Submit the report", DEADLINE, Priority.HIGH);
+        Engagement retried = service.create(USER, first.id(), "Submit the report", DEADLINE, Priority.HIGH);
 
         assertThat(retried.status()).isEqualTo(EngagementStatus.DONE);
         assertThat(repository.store).hasSize(1);
-        verify(events, times(1)).confirmed(any());
+        verify(events, times(1)).confirmed(any(), any());
     }
 
     @Test
     void storesTheCompletion() {
-        UUID id = service.create(UUID.randomUUID(), "Submit the report", DEADLINE, Priority.HIGH).id();
+        UUID id = service.create(USER, UUID.randomUUID(), "Submit the report", DEADLINE, Priority.HIGH).id();
 
-        service.complete(id);
+        service.complete(USER.id(), id);
 
-        assertThat(service.get(id).status()).isEqualTo(EngagementStatus.DONE);
-        assertThat(service.get(id).completedAt()).isEqualTo(NOW);
+        assertThat(service.get(USER.id(), id).status()).isEqualTo(EngagementStatus.DONE);
+        assertThat(service.get(USER.id(), id).completedAt()).isEqualTo(NOW);
     }
 
     @Test
     void announcesEveryChangeThatMattersForReminders() {
-        Engagement created = service.create(UUID.randomUUID(), "Submit the report", DEADLINE, Priority.HIGH);
-        Engagement edited = service.edit(created.id(), "Submit it", DEADLINE.minusSeconds(60), Priority.HIGH);
-        service.complete(created.id());
-        Engagement reopened = service.reopen(created.id());
-        service.delete(created.id());
+        Engagement created = service.create(USER, UUID.randomUUID(), "Submit the report", DEADLINE, Priority.HIGH);
+        Engagement edited = service.edit(USER, created.id(), "Submit it", DEADLINE.minusSeconds(60), Priority.HIGH);
+        service.complete(USER.id(), created.id());
+        Engagement reopened = service.reopen(USER, created.id());
+        service.delete(USER.id(), created.id());
 
         InOrder order = Mockito.inOrder(events);
-        order.verify(events).confirmed(created);
-        order.verify(events).confirmed(edited);
+        order.verify(events).confirmed(created, USER);
+        order.verify(events).confirmed(edited, USER);
         order.verify(events).closed(created.id());
-        order.verify(events).confirmed(reopened);
+        order.verify(events).confirmed(reopened, USER);
         order.verify(events).closed(created.id());
     }
 
@@ -83,9 +84,12 @@ class EngagementServiceTest {
     void failsOnAnUnknownEngagement() {
         UUID unknown = UUID.randomUUID();
 
-        assertThatThrownBy(() -> service.get(unknown)).isInstanceOf(EngagementNotFoundException.class);
-        assertThatThrownBy(() -> service.complete(unknown)).isInstanceOf(EngagementNotFoundException.class);
-        assertThatThrownBy(() -> service.delete(unknown)).isInstanceOf(EngagementNotFoundException.class);
+        assertThatThrownBy(() -> service.get(USER.id(), unknown))
+                .isInstanceOf(EngagementNotFoundException.class);
+        assertThatThrownBy(() -> service.complete(USER.id(), unknown))
+                .isInstanceOf(EngagementNotFoundException.class);
+        assertThatThrownBy(() -> service.delete(USER.id(), unknown))
+                .isInstanceOf(EngagementNotFoundException.class);
         verifyNoInteractions(events);
     }
 
@@ -94,23 +98,28 @@ class EngagementServiceTest {
         private final Map<UUID, Engagement> store = new HashMap<>();
 
         @Override
-        public Engagement save(Engagement engagement) {
+        public Engagement add(Engagement engagement) {
             store.put(engagement.id(), engagement);
             return engagement;
         }
 
         @Override
-        public Optional<Engagement> findById(UUID id) {
-            return Optional.ofNullable(store.get(id));
+        public Engagement update(Engagement engagement) {
+            return add(engagement);
         }
 
         @Override
-        public PageResult<Engagement> findAll(EngagementStatus status, int page, int size) {
+        public Optional<Engagement> find(UUID id, String ownerId) {
+            return Optional.ofNullable(store.get(id)).filter(engagement -> engagement.ownerId().equals(ownerId));
+        }
+
+        @Override
+        public PageResult<Engagement> findAll(String ownerId, EngagementStatus status, int page, int size) {
             return new PageResult<>(List.copyOf(store.values()), page, size, store.size());
         }
 
         @Override
-        public boolean deleteById(UUID id) {
+        public boolean delete(UUID id, String ownerId) {
             return store.remove(id) != null;
         }
     }

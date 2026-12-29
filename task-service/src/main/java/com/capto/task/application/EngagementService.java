@@ -25,45 +25,49 @@ public class EngagementService {
     }
 
     /** Creating the same id again returns the stored engagement, so a client can safely retry. */
-    public Engagement create(UUID id, String title, Instant dueAt, Priority priority) {
-        return repository.findById(id)
-                .orElseGet(() -> confirm(Engagement.open(id, title, dueAt, priority, clock.instant())));
+    public Engagement create(User user, UUID id, String title, Instant dueAt, Priority priority) {
+        return repository.find(id, user.id()).orElseGet(() -> {
+            Engagement created = repository.add(
+                    Engagement.open(id, user.id(), title, dueAt, priority, clock.instant()));
+            events.confirmed(created, user);
+            return created;
+        });
     }
 
     @Transactional(readOnly = true)
-    public Engagement get(UUID id) {
-        return repository.findById(id).orElseThrow(() -> new EngagementNotFoundException(id));
+    public Engagement get(String ownerId, UUID id) {
+        return repository.find(id, ownerId).orElseThrow(() -> new EngagementNotFoundException(id));
     }
 
     @Transactional(readOnly = true)
-    public PageResult<Engagement> list(EngagementStatus status, int page, int size) {
-        return repository.findAll(status, page, size);
+    public PageResult<Engagement> list(String ownerId, EngagementStatus status, int page, int size) {
+        return repository.findAll(ownerId, status, page, size);
     }
 
-    public Engagement edit(UUID id, String title, Instant dueAt, Priority priority) {
-        return confirm(get(id).edit(title, dueAt, priority));
+    public Engagement edit(User user, UUID id, String title, Instant dueAt, Priority priority) {
+        return confirm(user, get(user.id(), id).edit(title, dueAt, priority));
     }
 
-    public Engagement complete(UUID id) {
-        Engagement completed = repository.save(get(id).complete(clock.instant()));
+    public Engagement complete(String ownerId, UUID id) {
+        Engagement completed = repository.update(get(ownerId, id).complete(clock.instant()));
         events.closed(id);
         return completed;
     }
 
-    public Engagement reopen(UUID id) {
-        return confirm(get(id).reopen());
+    public Engagement reopen(User user, UUID id) {
+        return confirm(user, get(user.id(), id).reopen());
     }
 
-    public void delete(UUID id) {
-        if (!repository.deleteById(id)) {
+    public void delete(String ownerId, UUID id) {
+        if (!repository.delete(id, ownerId)) {
             throw new EngagementNotFoundException(id);
         }
         events.closed(id);
     }
 
-    private Engagement confirm(Engagement engagement) {
-        Engagement saved = repository.save(engagement);
-        events.confirmed(saved);
-        return saved;
+    private Engagement confirm(User user, Engagement engagement) {
+        Engagement updated = repository.update(engagement);
+        events.confirmed(updated, user);
+        return updated;
     }
 }

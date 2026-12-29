@@ -33,6 +33,7 @@ import static org.mockito.Mockito.verify;
 
 class CaptureServiceTest {
 
+    private static final String USER = "mouheb";
     private static final Instant NOW = Instant.parse("2026-12-27T10:00:00Z");
     private static final Instant DEADLINE = Instant.parse("2026-12-31T22:59:00Z");
     private static final ZoneId TUNIS = ZoneId.of("Africa/Tunis");
@@ -82,8 +83,9 @@ class CaptureServiceTest {
         Capture failed = submit();
         assertThat(failed.status()).isEqualTo(CaptureStatus.FAILED);
 
-        assertThat(service.retryAnalysis(failed.id()).status()).isEqualTo(CaptureStatus.ANALYZED);
-        assertThatThrownBy(() -> service.retryAnalysis(failed.id())).isInstanceOf(InvalidTransitionException.class);
+        assertThat(service.retryAnalysis(USER, failed.id()).status()).isEqualTo(CaptureStatus.ANALYZED);
+        assertThatThrownBy(() -> service.retryAnalysis(USER, failed.id()))
+                .isInstanceOf(InvalidTransitionException.class);
     }
 
     @Test
@@ -91,7 +93,7 @@ class CaptureServiceTest {
         Capture capture = submit();
         UUID suggestion = capture.suggestions().getFirst().id();
 
-        service.accept(capture.id(), suggestion, "Submit the final report", DEADLINE, Priority.HIGH);
+        service.accept(USER, capture.id(), suggestion, "Submit the final report", DEADLINE, Priority.HIGH);
 
         verify(engagements).create(suggestion, "Submit the final report", DEADLINE, Priority.HIGH);
     }
@@ -102,27 +104,28 @@ class CaptureServiceTest {
         UUID suggestion = capture.suggestions().getFirst().id();
         willThrow(new TaskServiceException(null)).given(engagements).create(any(), any(), any(), any());
 
-        assertThatThrownBy(() -> service.accept(capture.id(), suggestion, "Title", DEADLINE, Priority.LOW))
+        assertThatThrownBy(() -> service.accept(USER, capture.id(), suggestion, "Title", DEADLINE, Priority.LOW))
                 .isInstanceOf(TaskServiceException.class);
 
-        assertThat(service.get(capture.id()).suggestions().getFirst().status()).isEqualTo(SuggestionStatus.PENDING);
+        assertThat(service.get(USER, capture.id()).suggestions().getFirst().status())
+                .isEqualTo(SuggestionStatus.PENDING);
     }
 
     @Test
     void createsNothingForARejectedOrUnknownSuggestion() {
         Capture capture = submit();
         UUID suggestion = capture.suggestions().getFirst().id();
-        service.reject(capture.id(), suggestion);
+        service.reject(USER, capture.id(), suggestion);
 
-        assertThatThrownBy(() -> service.accept(capture.id(), suggestion, "Title", DEADLINE, Priority.LOW))
+        assertThatThrownBy(() -> service.accept(USER, capture.id(), suggestion, "Title", DEADLINE, Priority.LOW))
                 .isInstanceOf(InvalidTransitionException.class);
-        assertThatThrownBy(() -> service.accept(capture.id(), UUID.randomUUID(), "Title", DEADLINE, Priority.LOW))
+        assertThatThrownBy(() -> service.accept(USER, capture.id(), UUID.randomUUID(), "Title", DEADLINE, Priority.LOW))
                 .isInstanceOf(NotFoundException.class);
         verify(engagements, never()).create(any(), any(), any(), any());
     }
 
     private Capture submit() {
-        return service.submit("message", CaptureSource.CHAT, TUNIS);
+        return service.submit(USER, "message", CaptureSource.CHAT, TUNIS);
     }
 
     private static class InMemoryRepository implements CaptureRepository {
@@ -136,22 +139,22 @@ class CaptureServiceTest {
         }
 
         @Override
-        public Optional<Capture> findById(UUID id) {
-            return Optional.ofNullable(store.get(id));
+        public Optional<Capture> find(UUID id, String ownerId) {
+            return Optional.ofNullable(store.get(id)).filter(capture -> capture.ownerId().equals(ownerId));
         }
 
         @Override
-        public Optional<Capture> findByIdForUpdate(UUID id) {
-            return findById(id);
+        public Optional<Capture> findForUpdate(UUID id, String ownerId) {
+            return find(id, ownerId);
         }
 
         @Override
-        public PageResult<Capture> findAll(int page, int size) {
+        public PageResult<Capture> findAll(String ownerId, int page, int size) {
             return new PageResult<>(List.copyOf(store.values()), page, size, store.size());
         }
 
         @Override
-        public boolean deleteById(UUID id) {
+        public boolean delete(UUID id, String ownerId) {
             return store.remove(id) != null;
         }
     }

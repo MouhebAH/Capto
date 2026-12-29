@@ -22,6 +22,5 @@ public record ReminderProperties(
         @NotEmpty List<Duration> before,
         @NotNull Duration retryDelay,
         @NotNull ZoneId timeZone,
-        @NotBlank @Email String recipient,
         @NotBlank @Email String sender) {
 }

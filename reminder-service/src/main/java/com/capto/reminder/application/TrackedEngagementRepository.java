@@ -17,6 +17,6 @@ public interface TrackedEngagementRepository {
 
     void save(TrackedEngagement engagement);
 
-    /** Earliest first. A null status returns every reminder. */
-    PageResult<PlannedReminder> findReminders(RappelStatus status, int page, int size);
+    /** Reminders of one owner, earliest first. A null status returns all of them. */
+    PageResult<PlannedReminder> findReminders(String ownerId, RappelStatus status, int page, int size);
 }
