@@ -1,5 +1,6 @@
 package com.capto.reminder.infrastructure.persistence;
 
+import com.capto.reminder.domain.Owner;
 import com.capto.reminder.domain.Rappel;
 import com.capto.reminder.domain.TrackedEngagement;
 import jakarta.persistence.CascadeType;
@@ -24,6 +25,10 @@ class TrackedEngagementEntity {
 
     @Id
     private UUID engagementId;
+
+    private String ownerId;
+
+    private String ownerEmail;
 
     @Column(length = 200)
     private String title;
@@ -52,6 +57,8 @@ class TrackedEngagementEntity {
 
     /** Reminders are never removed, so only additions and changes are handled. */
     void update(TrackedEngagement engagement) {
+        this.ownerId = engagement.owner() == null ? null : engagement.owner().id();
+        this.ownerEmail = engagement.owner() == null ? null : engagement.owner().email();
         this.title = engagement.title();
         this.dueAt = engagement.dueAt();
         this.open = engagement.open();
@@ -69,7 +76,8 @@ class TrackedEngagementEntity {
     }
 
     TrackedEngagement toDomain() {
-        return new TrackedEngagement(engagementId, title, dueAt, open, revision,
+        Owner owner = ownerId == null ? null : new Owner(ownerId, ownerEmail);
+        return new TrackedEngagement(engagementId, owner, title, dueAt, open, revision,
                 rappels.stream().map(RappelEntity::toDomain).toList());
     }
 }

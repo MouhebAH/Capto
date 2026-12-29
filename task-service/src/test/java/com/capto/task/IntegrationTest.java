@@ -23,7 +23,7 @@ import java.lang.annotation.Target;
         "eureka.client.enabled=false",
         "capto.outbox.publish-interval=200ms"})
 @AutoConfigureMockMvc
-@Import(IntegrationTest.Containers.class)
+@Import({IntegrationTest.Containers.class, SignedInUser.class})
 @interface IntegrationTest {
 
     @TestConfiguration(proxyBeanMethods = false)

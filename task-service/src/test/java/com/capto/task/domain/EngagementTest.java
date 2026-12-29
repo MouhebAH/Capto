@@ -15,7 +15,7 @@ class EngagementTest {
     private static final Instant DEADLINE = Instant.parse("2026-12-31T22:59:00Z");
 
     private final Engagement engagement =
-            Engagement.open(UUID.randomUUID(), "  Submit the report ", DEADLINE, Priority.HIGH, NOW);
+            Engagement.open(UUID.randomUUID(), "mouheb", "  Submit the report ", DEADLINE, Priority.HIGH, NOW);
 
     @Test
     void startsOpenWithATrimmedTitle() {
@@ -27,7 +27,7 @@ class EngagementTest {
     @Test
     void rejectsABlankTitle() {
         assertThatIllegalArgumentException().isThrownBy(
-                () -> Engagement.open(UUID.randomUUID(), " ", DEADLINE, Priority.LOW, NOW));
+                () -> Engagement.open(UUID.randomUUID(), "mouheb", " ", DEADLINE, Priority.LOW, NOW));
     }
 
     @Test

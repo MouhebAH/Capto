@@ -2,11 +2,14 @@ package com.capto.task.web;
 
 import com.capto.task.application.EngagementService;
 import com.capto.task.application.PageResult;
+import com.capto.task.application.User;
 import com.capto.task.domain.EngagementStatus;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -32,42 +35,50 @@ class EngagementController {
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    EngagementResponse create(@Valid @RequestBody CreateEngagementRequest request) {
+    EngagementResponse create(@AuthenticationPrincipal Jwt token, @Valid @RequestBody CreateEngagementRequest request) {
         UUID id = request.id() == null ? UUID.randomUUID() : request.id();
-        return EngagementResponse.from(service.create(id, request.title(), request.dueAt(), request.priority()));
+        return EngagementResponse.from(
+                service.create(user(token), id, request.title(), request.dueAt(), request.priority()));
     }
 
     @GetMapping
     PageResult<EngagementResponse> list(
+            @AuthenticationPrincipal Jwt token,
             @RequestParam(required = false) EngagementStatus status,
             @RequestParam(defaultValue = "0") @Min(0) int page,
             @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
-        return service.list(status, page, size).map(EngagementResponse::from);
+        return service.list(token.getSubject(), status, page, size).map(EngagementResponse::from);
     }
 
     @GetMapping("/{id}")
-    EngagementResponse get(@PathVariable UUID id) {
-        return EngagementResponse.from(service.get(id));
+    EngagementResponse get(@AuthenticationPrincipal Jwt token, @PathVariable UUID id) {
+        return EngagementResponse.from(service.get(token.getSubject(), id));
     }
 
     @PutMapping("/{id}")
-    EngagementResponse edit(@PathVariable UUID id, @Valid @RequestBody EngagementRequest request) {
-        return EngagementResponse.from(service.edit(id, request.title(), request.dueAt(), request.priority()));
+    EngagementResponse edit(@AuthenticationPrincipal Jwt token, @PathVariable UUID id,
+            @Valid @RequestBody EngagementRequest request) {
+        return EngagementResponse.from(
+                service.edit(user(token), id, request.title(), request.dueAt(), request.priority()));
     }
 
     @PostMapping("/{id}/complete")
-    EngagementResponse complete(@PathVariable UUID id) {
-        return EngagementResponse.from(service.complete(id));
+    EngagementResponse complete(@AuthenticationPrincipal Jwt token, @PathVariable UUID id) {
+        return EngagementResponse.from(service.complete(token.getSubject(), id));
     }
 
     @PostMapping("/{id}/reopen")
-    EngagementResponse reopen(@PathVariable UUID id) {
-        return EngagementResponse.from(service.reopen(id));
+    EngagementResponse reopen(@AuthenticationPrincipal Jwt token, @PathVariable UUID id) {
+        return EngagementResponse.from(service.reopen(user(token), id));
     }
 
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    void delete(@PathVariable UUID id) {
-        service.delete(id);
+    void delete(@AuthenticationPrincipal Jwt token, @PathVariable UUID id) {
+        service.delete(token.getSubject(), id);
+    }
+
+    private static User user(Jwt token) {
+        return new User(token.getSubject(), token.getClaimAsString("email"));
     }
 }

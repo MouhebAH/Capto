@@ -2,6 +2,7 @@ package com.capto.task;
 
 import com.capto.task.application.EngagementEvents;
 import com.capto.task.application.EngagementService;
+import com.capto.task.application.User;
 import com.capto.task.domain.Engagement;
 import com.capto.task.domain.Priority;
 import org.junit.jupiter.api.AfterEach;
@@ -32,6 +33,7 @@ import static org.awaitility.Awaitility.await;
 class EngagementEventsIT {
 
     private static final Instant DEADLINE = Instant.parse("2026-12-31T22:59:00Z");
+    private static final User USER = new User("mouheb", "mouheb@capto.test");
     private static final Queue QUEUE = new Queue("test-consumer", true);
 
     @Autowired
@@ -71,13 +73,15 @@ class EngagementEventsIT {
     @Test
     void publishesTheDeadlineThenTheCompletion() {
         startConsumer();
-        Engagement engagement = service.create(UUID.randomUUID(), "Submit the report", DEADLINE, Priority.HIGH);
-        service.complete(engagement.id());
+        Engagement engagement = service.create(USER, UUID.randomUUID(), "Submit the report", DEADLINE, Priority.HIGH);
+        service.complete(USER.id(), engagement.id());
 
         Message confirmed = receive();
         JsonNode content = json.readTree(confirmed.getBody());
         assertThat(confirmed.getMessageProperties().getReceivedRoutingKey()).isEqualTo("engagement.confirme");
         assertThat(content.get("engagementId").asString()).isEqualTo(engagement.id().toString());
+        assertThat(content.get("ownerId").asString()).isEqualTo("mouheb");
+        assertThat(content.get("ownerEmail").asString()).isEqualTo("mouheb@capto.test");
         assertThat(content.get("title").asString()).isEqualTo("Submit the report");
         assertThat(content.get("dueAt").asString()).isEqualTo("2026-12-31T22:59:00Z");
 
@@ -89,7 +93,7 @@ class EngagementEventsIT {
 
     @Test
     void keepsTheEventUntilAConsumerExists() {
-        service.create(UUID.randomUUID(), "Submit the report", DEADLINE, Priority.HIGH);
+        service.create(USER, UUID.randomUUID(), "Submit the report", DEADLINE, Priority.HIGH);
 
         await().during(Duration.ofSeconds(1)).atMost(Duration.ofSeconds(3)).until(() -> storedEvents() == 1);
 
@@ -100,10 +104,11 @@ class EngagementEventsIT {
 
     @Test
     void storesNoEventWhenTheChangeIsNotSaved() {
-        Engagement engagement = Engagement.open(UUID.randomUUID(), "Submit", DEADLINE, Priority.LOW, DEADLINE);
+        Engagement engagement = Engagement.open(UUID.randomUUID(), USER.id(), "Submit", DEADLINE, Priority.LOW,
+                DEADLINE);
 
         assertThatThrownBy(() -> transaction.executeWithoutResult(status -> {
-            events.confirmed(engagement);
+            events.confirmed(engagement, USER);
             throw new IllegalStateException("the database refuses the change");
         })).isInstanceOf(IllegalStateException.class);
 

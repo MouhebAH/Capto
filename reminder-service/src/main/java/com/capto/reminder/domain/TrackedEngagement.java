@@ -11,12 +11,14 @@ import java.util.function.UnaryOperator;
 /**
  * What reminder-service knows of an engagement of task-service, with its reminders.
  *
+ * @param owner    null, like the title and the deadline, until the engagement is confirmed
  * @param open     false once the engagement is completed or deleted
  * @param revision number of the last event applied. RabbitMQ can deliver an event twice or late,
  *                 so an event that is not newer is ignored.
  */
 public record TrackedEngagement(
         UUID engagementId,
+        Owner owner,
         String title,
         Instant dueAt,
         boolean open,
@@ -28,20 +30,20 @@ public record TrackedEngagement(
     }
 
     public static TrackedEngagement unknown(UUID engagementId) {
-        return new TrackedEngagement(engagementId, null, null, false, -1, List.of());
+        return new TrackedEngagement(engagementId, null, null, null, false, -1, List.of());
     }
 
     /**
      * Plans one reminder for each delay before the deadline, except those whose time has already passed.
      * A new title alone does not change the reminders.
      */
-    public TrackedEngagement confirmed(String newTitle, Instant newDueAt, long newRevision, List<Duration> delays,
-            Instant now) {
+    public TrackedEngagement confirmed(Owner newOwner, String newTitle, Instant newDueAt, long newRevision,
+            List<Duration> delays, Instant now) {
         if (newRevision <= revision) {
             return this;
         }
         if (open && newDueAt.equals(dueAt)) {
-            return new TrackedEngagement(engagementId, newTitle, dueAt, true, newRevision, rappels);
+            return new TrackedEngagement(engagementId, newOwner, newTitle, dueAt, true, newRevision, rappels);
         }
         List<Rappel> updated = new ArrayList<>(close(Rappel::isPlanned, RappelStatus.CANCELLED));
         delays.stream()
@@ -50,14 +52,14 @@ public record TrackedEngagement(
                 .sorted()
                 .map(Rappel::plan)
                 .forEach(updated::add);
-        return new TrackedEngagement(engagementId, newTitle, newDueAt, true, newRevision, updated);
+        return new TrackedEngagement(engagementId, newOwner, newTitle, newDueAt, true, newRevision, updated);
     }
 
     public TrackedEngagement closed(long newRevision) {
         if (newRevision <= revision) {
             return this;
         }
-        return new TrackedEngagement(engagementId, title, dueAt, false, newRevision,
+        return new TrackedEngagement(engagementId, owner, title, dueAt, false, newRevision,
                 close(Rappel::isPlanned, RappelStatus.CANCELLED));
     }
 
@@ -91,6 +93,6 @@ public record TrackedEngagement(
     }
 
     private TrackedEngagement withRappels(List<Rappel> updated) {
-        return new TrackedEngagement(engagementId, title, dueAt, open, revision, updated);
+        return new TrackedEngagement(engagementId, owner, title, dueAt, open, revision, updated);
     }
 }

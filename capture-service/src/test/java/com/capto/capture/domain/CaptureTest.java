@@ -16,7 +16,8 @@ class CaptureTest {
 
     private final Suggestion report = Suggestion.of("Submit the report", DEADLINE, Priority.HIGH, null);
     private final Suggestion slides = Suggestion.of("Prepare the slides", null, Priority.MEDIUM, null);
-    private final Capture capture = Capture.submit("...", CaptureSource.CHAT, ZoneId.of("Africa/Tunis"), NOW)
+    private final Capture capture = Capture
+            .submit("mouheb", "...", CaptureSource.CHAT, ZoneId.of("Africa/Tunis"), NOW)
             .analyzed(List.of(report, slides), true);
 
     @Test

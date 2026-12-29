@@ -15,6 +15,7 @@ import java.util.function.UnaryOperator;
  */
 public record Capture(
         UUID id,
+        String ownerId,
         String text,
         CaptureSource source,
         ZoneId timeZone,
@@ -27,18 +28,21 @@ public record Capture(
         suggestions = List.copyOf(suggestions);
     }
 
-    public static Capture submit(String text, CaptureSource source, ZoneId timeZone, Instant now) {
-        return new Capture(UUID.randomUUID(), text, source, timeZone, CaptureStatus.PENDING, false, now, List.of());
+    public static Capture submit(String ownerId, String text, CaptureSource source, ZoneId timeZone,
+            Instant now) {
+        return new Capture(UUID.randomUUID(), ownerId, text, source, timeZone, CaptureStatus.PENDING, false,
+                now, List.of());
     }
 
     public Capture analyzed(List<Suggestion> found, boolean duplicatesChecked) {
         requireNotAnalyzed();
-        return new Capture(id, text, source, timeZone, CaptureStatus.ANALYZED, duplicatesChecked, createdAt, found);
+        return new Capture(id, ownerId, text, source, timeZone, CaptureStatus.ANALYZED, duplicatesChecked, createdAt,
+                found);
     }
 
     public Capture failed() {
         requireNotAnalyzed();
-        return new Capture(id, text, source, timeZone, CaptureStatus.FAILED, false, createdAt, List.of());
+        return new Capture(id, ownerId, text, source, timeZone, CaptureStatus.FAILED, false, createdAt, List.of());
     }
 
     public void requireNotAnalyzed() {
@@ -63,6 +67,6 @@ public record Capture(
         List<Suggestion> updated = suggestions.stream()
                 .map(suggestion -> suggestion.id().equals(suggestionId) ? change.apply(suggestion) : suggestion)
                 .toList();
-        return new Capture(id, text, source, timeZone, status, duplicatesChecked, createdAt, updated);
+        return new Capture(id, ownerId, text, source, timeZone, status, duplicatesChecked, createdAt, updated);
     }
 }

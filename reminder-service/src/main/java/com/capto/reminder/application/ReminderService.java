@@ -1,5 +1,6 @@
 package com.capto.reminder.application;
 
+import com.capto.reminder.domain.Owner;
 import com.capto.reminder.domain.RappelStatus;
 import com.capto.reminder.domain.TrackedEngagement;
 import org.slf4j.Logger;
@@ -31,9 +32,9 @@ public class ReminderService {
         this.clock = clock;
     }
 
-    public void engagementConfirmed(UUID engagementId, String title, Instant dueAt, long revision) {
+    public void engagementConfirmed(UUID engagementId, Owner owner, String title, Instant dueAt, long revision) {
         engagements.save(find(engagementId)
-                .confirmed(title, dueAt, revision, properties.before(), clock.instant()));
+                .confirmed(owner, title, dueAt, revision, properties.before(), clock.instant()));
     }
 
     /** Saved even for an unknown engagement, so that an older confirmation arriving later is ignored. */
@@ -42,8 +43,8 @@ public class ReminderService {
     }
 
     @Transactional(readOnly = true)
-    public PageResult<PlannedReminder> list(RappelStatus status, int page, int size) {
-        return engagements.findReminders(status, page, size);
+    public PageResult<PlannedReminder> list(String ownerId, RappelStatus status, int page, int size) {
+        return engagements.findReminders(ownerId, status, page, size);
     }
 
     /**
@@ -69,7 +70,7 @@ public class ReminderService {
             return engagement.missed(now);
         }
         try {
-            sender.send(engagement.title(), engagement.dueAt());
+            sender.send(engagement.owner().email(), engagement.title(), engagement.dueAt());
             return engagement.reminded(now);
         } catch (ReminderNotSentException exception) {
             log.warn("Reminder of engagement {} postponed", engagement.engagementId(), exception);

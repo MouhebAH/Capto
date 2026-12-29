@@ -37,26 +37,27 @@ class JpaCaptureRepository implements CaptureRepository {
 
     @Override
     @Transactional(readOnly = true)
-    public Optional<Capture> findById(UUID id) {
-        return repository.findById(id).map(CaptureEntity::toDomain);
+    public Optional<Capture> find(UUID id, String ownerId) {
+        return repository.findByIdAndOwnerId(id, ownerId).map(CaptureEntity::toDomain);
     }
 
     @Override
-    public Optional<Capture> findByIdForUpdate(UUID id) {
-        return repository.findByIdForUpdate(id).map(CaptureEntity::toDomain);
+    public Optional<Capture> findForUpdate(UUID id, String ownerId) {
+        return repository.findForUpdate(id, ownerId).map(CaptureEntity::toDomain);
     }
 
     @Override
     @Transactional(readOnly = true)
-    public PageResult<Capture> findAll(int page, int size) {
-        Page<CaptureEntity> result = repository.findAll(PageRequest.of(page, size, MOST_RECENT_FIRST));
+    public PageResult<Capture> findAll(String ownerId, int page, int size) {
+        Page<CaptureEntity> result =
+                repository.findByOwnerId(ownerId, PageRequest.of(page, size, MOST_RECENT_FIRST));
         return new PageResult<>(result.map(CaptureEntity::toDomain).getContent(), page, size,
                 result.getTotalElements());
     }
 
     @Override
-    public boolean deleteById(UUID id) {
-        return repository.findById(id)
+    public boolean delete(UUID id, String ownerId) {
+        return repository.findByIdAndOwnerId(id, ownerId)
                 .map(entity -> {
                     repository.delete(entity);
                     return true;

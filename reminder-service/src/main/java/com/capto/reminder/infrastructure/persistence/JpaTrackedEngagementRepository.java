@@ -41,8 +41,8 @@ class JpaTrackedEngagementRepository implements TrackedEngagementRepository {
     }
 
     @Override
-    public PageResult<PlannedReminder> findReminders(RappelStatus status, int page, int size) {
-        Page<PlannedReminder> result = repository.findReminders(status, PageRequest.of(page, size));
+    public PageResult<PlannedReminder> findReminders(String ownerId, RappelStatus status, int page, int size) {
+        Page<PlannedReminder> result = repository.findReminders(ownerId, status, PageRequest.of(page, size));
         return new PageResult<>(result.getContent(), page, size, result.getTotalElements());
     }
 }

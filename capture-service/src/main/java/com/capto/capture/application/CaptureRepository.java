@@ -9,13 +9,14 @@ public interface CaptureRepository {
 
     Capture save(Capture capture);
 
-    Optional<Capture> findById(UUID id);
+    /** Every search is limited to one owner: the capture of another user is not found. */
+    Optional<Capture> find(UUID id, String ownerId);
 
     /** Makes concurrent changes to the same capture wait until the current transaction ends. */
-    Optional<Capture> findByIdForUpdate(UUID id);
+    Optional<Capture> findForUpdate(UUID id, String ownerId);
 
     /** Most recent first. */
-    PageResult<Capture> findAll(int page, int size);
+    PageResult<Capture> findAll(String ownerId, int page, int size);
 
-    boolean deleteById(UUID id);
+    boolean delete(UUID id, String ownerId);
 }

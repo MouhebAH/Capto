@@ -31,6 +31,9 @@ class CaptureEntity {
     @Id
     private UUID id;
 
+    @Column(nullable = false, updatable = false)
+    private String ownerId;
+
     @Column(nullable = false, updatable = false, columnDefinition = "text")
     private String text;
 
@@ -63,6 +66,7 @@ class CaptureEntity {
 
     CaptureEntity(Capture capture) {
         this.id = capture.id();
+        this.ownerId = capture.ownerId();
         this.text = capture.text();
         this.source = capture.source();
         this.timeZone = capture.timeZone().getId();
@@ -87,7 +91,7 @@ class CaptureEntity {
     }
 
     Capture toDomain() {
-        return new Capture(id, text, source, ZoneId.of(timeZone), status, duplicatesChecked, createdAt,
+        return new Capture(id, ownerId, text, source, ZoneId.of(timeZone), status, duplicatesChecked, createdAt,
                 suggestions.stream().map(SuggestionEntity::toDomain).toList());
     }
 }

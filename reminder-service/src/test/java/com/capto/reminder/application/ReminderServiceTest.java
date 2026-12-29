@@ -1,5 +1,6 @@
 package com.capto.reminder.application;
 
+import com.capto.reminder.domain.Owner;
 import com.capto.reminder.domain.Rappel;
 import com.capto.reminder.domain.RappelStatus;
 import com.capto.reminder.domain.TrackedEngagement;
@@ -26,6 +27,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 
 class ReminderServiceTest {
 
+    private static final Owner OWNER = new Owner("mouheb", "mouheb@capto.test");
     private static final Instant PLANNED_AT = Instant.parse("2026-12-28T10:00:00Z");
     private static final Instant DEADLINE = Instant.parse("2026-12-31T23:00:00Z");
     private static final Instant SEND_AT = DEADLINE.minus(Duration.ofHours(2));
@@ -34,7 +36,8 @@ class ReminderServiceTest {
     private final TrackedEngagementRepository engagements = Mockito.mock();
     private final ReminderSender sender = Mockito.mock();
     private final TrackedEngagement engagement =
-            TrackedEngagement.unknown(UUID.randomUUID()).confirmed("Submit", DEADLINE, 1, DELAYS, PLANNED_AT);
+            TrackedEngagement.unknown(UUID.randomUUID())
+                    .confirmed(OWNER, "Submit", DEADLINE, 1, DELAYS, PLANNED_AT);
 
     @BeforeEach
     void oneEngagementIsDue() {
@@ -45,7 +48,7 @@ class ReminderServiceTest {
     void recordsTheReminderOnceSent() {
         assertThat(serviceAt(SEND_AT).sendNextDue()).isTrue();
 
-        verify(sender).send("Submit", DEADLINE);
+        verify(sender).send("mouheb@capto.test", "Submit", DEADLINE);
         assertThat(savedRappel()).satisfies(rappel -> {
             assertThat(rappel.status()).isEqualTo(RappelStatus.SENT);
             assertThat(rappel.sentAt()).isEqualTo(SEND_AT);
@@ -54,7 +57,7 @@ class ReminderServiceTest {
 
     @Test
     void triesAgainLaterWhenTheMailServerFails() {
-        willThrow(new ReminderNotSentException(null)).given(sender).send(any(), any());
+        willThrow(new ReminderNotSentException(null)).given(sender).send(any(), any(), any());
 
         serviceAt(SEND_AT).sendNextDue();
 
@@ -96,6 +99,6 @@ class ReminderServiceTest {
 
     private ReminderService serviceAt(Instant now) {
         return new ReminderService(engagements, sender, new ReminderProperties(DELAYS, Duration.ofMinutes(5),
-                ZoneId.of("Africa/Tunis"), "to@capto.test", "from@capto.test"), Clock.fixed(now, ZoneOffset.UTC));
+                ZoneId.of("Africa/Tunis"), "from@capto.test"), Clock.fixed(now, ZoneOffset.UTC));
     }
 }

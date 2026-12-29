@@ -1,12 +1,15 @@
 package com.capto.capture.web;
 
+import com.capto.capture.SignedInUser;
 import com.capto.capture.application.CaptureService;
 import com.capto.capture.application.TaskServiceException;
 import com.capto.capture.domain.Capture;
 import com.capto.capture.domain.CaptureSource;
+import com.capto.capture.infrastructure.SecurityConfiguration;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -16,6 +19,7 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.util.UUID;
 
+import static com.capto.capture.SignedInUser.MOUHEB;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -27,6 +31,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "spring.cloud.config.enabled=false",
         "CONFIG_SOURCE=file:../config-service/src/main/resources/configurations/",
         "eureka.client.enabled=false"})
+@Import({SecurityConfiguration.class, SignedInUser.class})
 class CaptureControllerTest {
 
     @Autowired
@@ -38,8 +43,9 @@ class CaptureControllerTest {
     @Test
     void readsDatesInTunisWhenNoTimeZoneIsSent() throws Exception {
         ZoneId tunis = ZoneId.of("Africa/Tunis");
-        given(service.submit("Report due tomorrow", CaptureSource.CHAT, tunis))
-                .willReturn(Capture.submit("Report due tomorrow", CaptureSource.CHAT, tunis, Instant.EPOCH));
+        given(service.submit(MOUHEB, "Report due tomorrow", CaptureSource.CHAT, tunis))
+                .willReturn(
+                        Capture.submit(MOUHEB, "Report due tomorrow", CaptureSource.CHAT, tunis, Instant.EPOCH));
 
         submit("{\"text\": \"Report due tomorrow\", \"source\": \"CHAT\"}")
                 .andExpect(status().isCreated())
@@ -62,7 +68,7 @@ class CaptureControllerTest {
 
     @Test
     void asksToTryAgainWhenTaskServiceIsDown() throws Exception {
-        given(service.accept(any(), any(), any(), any(), any())).willThrow(new TaskServiceException(null));
+        given(service.accept(any(), any(), any(), any(), any(), any())).willThrow(new TaskServiceException(null));
 
         mvc.perform(post("/captures/{id}/suggestions/{suggestionId}/accept", UUID.randomUUID(), UUID.randomUUID())
                         .contentType(MediaType.APPLICATION_JSON)

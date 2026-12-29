@@ -1,6 +1,7 @@
 package com.capto.reminder.infrastructure.messaging;
 
 import com.capto.reminder.application.ReminderService;
+import com.capto.reminder.domain.Owner;
 import org.springframework.amqp.core.Message;
 import org.springframework.amqp.rabbit.annotation.RabbitListener;
 import org.springframework.stereotype.Component;
@@ -30,7 +31,9 @@ class EngagementEventListener {
         switch (type) {
             case MessagingConfiguration.CONFIRMED -> {
                 var event = json.readValue(message.getBody(), EngagementConfirme.class);
-                service.engagementConfirmed(event.engagementId(), event.title(), event.dueAt(), revision.longValue());
+                var owner = new Owner(event.ownerId(), event.ownerEmail());
+                service.engagementConfirmed(event.engagementId(), owner, event.title(), event.dueAt(),
+                        revision.longValue());
             }
             case MessagingConfiguration.CLOSED -> {
                 var event = json.readValue(message.getBody(), EngagementCloture.class);
@@ -40,10 +43,12 @@ class EngagementEventListener {
         }
     }
 
-    record EngagementConfirme(UUID engagementId, String title, Instant dueAt) {
+    record EngagementConfirme(UUID engagementId, String ownerId, String ownerEmail, String title, Instant dueAt) {
 
         EngagementConfirme {
             Objects.requireNonNull(engagementId, "engagementId");
+            Objects.requireNonNull(ownerId, "ownerId");
+            Objects.requireNonNull(ownerEmail, "ownerEmail");
             Objects.requireNonNull(title, "title");
             Objects.requireNonNull(dueAt, "dueAt");
         }

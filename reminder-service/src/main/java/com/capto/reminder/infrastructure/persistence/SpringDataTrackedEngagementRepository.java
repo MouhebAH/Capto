@@ -31,8 +31,8 @@ interface SpringDataTrackedEngagementRepository extends JpaRepository<TrackedEng
             select new com.capto.reminder.application.PlannedReminder(
                 r.id, e.engagementId, e.title, e.dueAt, r.sendAt, r.status, r.sentAt)
             from RappelEntity r join r.engagement e
-            where :status is null or r.status = :status
+            where e.ownerId = :ownerId and (:status is null or r.status = :status)
             order by r.sendAt, r.id
             """)
-    Page<PlannedReminder> findReminders(RappelStatus status, Pageable pageable);
+    Page<PlannedReminder> findReminders(String ownerId, RappelStatus status, Pageable pageable);
 }

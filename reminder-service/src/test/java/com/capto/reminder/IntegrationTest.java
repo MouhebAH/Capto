@@ -24,10 +24,9 @@ import java.lang.annotation.Target;
         "CONFIG_SOURCE=file:../config-service/src/main/resources/configurations/,"
                 + "file:../config-service/src/main/resources/configurations/reminder-service.yml",
         "eureka.client.enabled=false",
-        "capto.reminders.check-interval=200ms",
-        "capto.reminders.recipient=mouheb@capto.test"})
+        "capto.reminders.check-interval=200ms"})
 @AutoConfigureMockMvc
-@Import(IntegrationTest.Containers.class)
+@Import({IntegrationTest.Containers.class, SignedInUser.class})
 @interface IntegrationTest {
 
     @TestConfiguration(proxyBeanMethods = false)

@@ -9,12 +9,16 @@ import java.util.UUID;
 /** Port implemented by the persistence layer, so the business code does not depend on JPA. */
 public interface EngagementRepository {
 
-    Engagement save(Engagement engagement);
+    /** Fails when the id already exists, whoever the owner is. */
+    Engagement add(Engagement engagement);
 
-    Optional<Engagement> findById(UUID id);
+    Engagement update(Engagement engagement);
+
+    /** Every search is limited to one owner: the engagement of another user is not found. */
+    Optional<Engagement> find(UUID id, String ownerId);
 
     /** Nearest deadline first. A null status returns every engagement. */
-    PageResult<Engagement> findAll(EngagementStatus status, int page, int size);
+    PageResult<Engagement> findAll(String ownerId, EngagementStatus status, int page, int size);
 
-    boolean deleteById(UUID id);
+    boolean delete(UUID id, String ownerId);
 }

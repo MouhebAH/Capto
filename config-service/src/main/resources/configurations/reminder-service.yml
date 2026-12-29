@@ -19,5 +19,4 @@ spring:
 capto:
   reminders:
     before: ${REMINDERS_BEFORE:1d,2h}
-    recipient: ${REMINDER_RECIPIENT:me@capto.local}
     sender: ${MAIL_FROM:capto@capto.local}
