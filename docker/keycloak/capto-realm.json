@@ -1,0 +1,72 @@
+{
+  "realm": "capto",
+  "displayName": "Capto",
+  "enabled": true,
+  "registrationAllowed": true,
+  "registrationEmailAsUsername": true,
+  "verifyEmail": true,
+  "resetPasswordAllowed": true,
+  "rememberMe": true,
+  "bruteForceProtected": true,
+  "passwordPolicy": "length(8) and notEmail",
+  "smtpServer": {
+    "host": "${MAIL_HOST}",
+    "port": "${MAIL_PORT}",
+    "from": "${MAIL_FROM}",
+    "fromDisplayName": "Capto",
+    "auth": "${MAIL_SECURE}",
+    "starttls": "${MAIL_SECURE}",
+    "user": "${MAIL_USERNAME}",
+    "password": "${MAIL_PASSWORD}"
+  },
+  "clients": [
+    {
+      "clientId": "capto-web",
+      "name": "Capto web page",
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "redirectUris": [
+        "http://localhost:8080/*"
+      ],
+      "webOrigins": [
+        "http://localhost:8080"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "http://localhost:8080/*"
+      },
+      "protocolMappers": [
+        {
+          "name": "capto-api audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "capto-api",
+            "access.token.claim": "true",
+            "id.token.claim": "false"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "capto-dev",
+      "name": "Capto from the command line, for development only",
+      "publicClient": true,
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": true,
+      "protocolMappers": [
+        {
+          "name": "capto-api audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "capto-api",
+            "access.token.claim": "true",
+            "id.token.claim": "false"
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -5,6 +5,18 @@ x-healthcheck: &healthcheck
   timeout: 3s
   retries: 30
 
+x-mail: &mail
+  MAIL_HOST: ${MAIL_HOST:-mailpit}
+  MAIL_PORT: ${MAIL_PORT:-1025}
+  MAIL_SECURE: ${MAIL_SECURE:-false}
+  MAIL_USERNAME: ${MAIL_USERNAME:-}
+  MAIL_PASSWORD: ${MAIL_PASSWORD:-}
+  MAIL_FROM: ${MAIL_FROM:-capto@capto.local}
+
+x-keycloak: &keycloak
+  KEYCLOAK_ISSUER: http://localhost:8180/realms/capto
+  KEYCLOAK_JWKS_URL: http://keycloak:8080/realms/capto/protocol/openid-connect/certs
+
 services:
   task-db:
     image: postgres:17-alpine
@@ -72,6 +84,45 @@ services:
       - "127.0.0.1:1025:1025"
       - "127.0.0.1:8025:8025"
 
+  keycloak-db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: keycloak
+      POSTGRES_USER: keycloak
+      POSTGRES_PASSWORD: ${KEYCLOAK_DB_PASSWORD:-keycloak}
+    volumes:
+      - keycloak-data:/var/lib/postgresql/data
+    healthcheck:
+      <<: *healthcheck
+      test: ["CMD-SHELL", "pg_isready -U keycloak -d keycloak"]
+
+  # Development mode: no HTTPS. The realm is only imported when it does not exist yet.
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.4
+    command: ["start-dev", "--import-realm"]
+    environment:
+      # Address of Keycloak for the browser, also written in the tokens. The services use its internal address.
+      KC_HOSTNAME: http://localhost:8180
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+      KC_HEALTH_ENABLED: "true"
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://keycloak-db:5432/keycloak
+      KC_DB_USERNAME: keycloak
+      KC_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:-keycloak}
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-admin}
+      <<: *mail
+    ports:
+      - "127.0.0.1:8180:8080"
+    volumes:
+      - ./docker/keycloak:/opt/keycloak/data/import:ro
+    depends_on:
+      keycloak-db:
+        condition: service_healthy
+    healthcheck:
+      <<: *healthcheck
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/localhost/9000 && printf 'GET /health/ready HTTP/1.0\r\n\r\n' >&3 && grep -q '200 OK' <&3"]
+
   config-service:
     build:
       context: .
@@ -106,6 +157,7 @@ services:
       args:
         SERVICE: gateway-service
     environment:
+      <<: *keycloak
       CONFIG_SOURCE: configserver:http://config-service:8888
       EUREKA_URL: http://discovery-service:8761/eureka
     ports:
@@ -124,6 +176,7 @@ services:
       args:
         SERVICE: task-service
     environment:
+      <<: *keycloak
       CONFIG_SOURCE: configserver:http://config-service:8888
       EUREKA_URL: http://discovery-service:8761/eureka
       TASK_DB_URL: jdbc:postgresql://task-db:5432/task
@@ -146,6 +199,7 @@ services:
       args:
         SERVICE: capture-service
     environment:
+      <<: *keycloak
       CONFIG_SOURCE: configserver:http://config-service:8888
       EUREKA_URL: http://discovery-service:8761/eureka
       CAPTURE_DB_URL: jdbc:postgresql://capture-db:5432/capture
@@ -168,6 +222,7 @@ services:
       args:
         SERVICE: reminder-service
     environment:
+      <<: [*keycloak, *mail]
       CONFIG_SOURCE: configserver:http://config-service:8888
       EUREKA_URL: http://discovery-service:8761/eureka
       REMINDER_DB_URL: jdbc:postgresql://reminder-db:5432/reminder
@@ -175,13 +230,6 @@ services:
       RABBITMQ_HOST: rabbitmq
       RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-capto}
       REMINDERS_BEFORE: ${REMINDERS_BEFORE:-1d,2h}
-      REMINDER_RECIPIENT: ${REMINDER_RECIPIENT:-me@capto.local}
-      MAIL_HOST: ${MAIL_HOST:-mailpit}
-      MAIL_PORT: ${MAIL_PORT:-1025}
-      MAIL_SECURE: ${MAIL_SECURE:-false}
-      MAIL_USERNAME: ${MAIL_USERNAME:-}
-      MAIL_PASSWORD: ${MAIL_PASSWORD:-}
-      MAIL_FROM: ${MAIL_FROM:-capto@capto.local}
     depends_on:
       discovery-service:
         condition: service_healthy
@@ -198,3 +246,4 @@ volumes:
   capture-data:
   reminder-data:
   rabbitmq-data:
+  keycloak-data:
