@@ -24,7 +24,7 @@ final class CaptoStack {
     private static final int KEYCLOAK_PORT = 8080;
     private static final String MAILBOX = "mailpit";
     private static final int MAILBOX_PORT = 8025;
-    private static final String PASSWORD = "correct horse battery";
+    static final String PASSWORD = "correct horse battery";
     private static final Duration STARTUP_TIMEOUT = Duration.ofMinutes(4);
 
     private static final ComposeContainer STACK =
@@ -65,6 +65,11 @@ final class CaptoStack {
 
     static RestClient anonymousClient(String service) {
         return RestClient.create(url(GATEWAY, GATEWAY_PORT) + "/api/" + service);
+    }
+
+    /** Address published by compose.yaml, the only one Keycloak accepts to come back to after signing in. */
+    static String webPage() {
+        return "http://localhost:" + GATEWAY_PORT;
     }
 
     static RestClient mailbox() {

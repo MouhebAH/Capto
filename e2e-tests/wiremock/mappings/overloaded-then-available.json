@@ -1,0 +1,83 @@
+{
+  "mappings": [
+    {
+      "scenarioName": "overloaded",
+      "requiredScenarioState": "Started",
+      "newScenarioState": "first model tried",
+      "priority": 1,
+      "request": {
+        "method": "POST",
+        "url": "/v1beta/interactions",
+        "bodyPatterns": [
+          {
+            "matchesJsonPath": {
+              "expression": "$.input",
+              "contains": "Dentist"
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 503
+      }
+    },
+    {
+      "scenarioName": "overloaded",
+      "requiredScenarioState": "first model tried",
+      "newScenarioState": "available",
+      "priority": 1,
+      "request": {
+        "method": "POST",
+        "url": "/v1beta/interactions",
+        "bodyPatterns": [
+          {
+            "matchesJsonPath": {
+              "expression": "$.input",
+              "contains": "Dentist"
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 503
+      }
+    },
+    {
+      "scenarioName": "overloaded",
+      "requiredScenarioState": "available",
+      "priority": 1,
+      "request": {
+        "method": "POST",
+        "url": "/v1beta/interactions",
+        "bodyPatterns": [
+          {
+            "matchesJsonPath": {
+              "expression": "$.input",
+              "contains": "Dentist"
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "status": "completed",
+          "steps": [
+            {
+              "type": "model_output",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "{\"tasks\": [{\"title\": \"Go to the dentist\", \"due_at\": \"2027-02-01T09:00\", \"priority\": \"LOW\"}]}"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    }
+  ]
+}
