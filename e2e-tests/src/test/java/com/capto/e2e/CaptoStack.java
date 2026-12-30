@@ -67,6 +67,11 @@ final class CaptoStack {
         return RestClient.create(url(GATEWAY, GATEWAY_PORT) + "/api/" + service);
     }
 
+    /** The web page signs in on fixed addresses, so it is opened on the port of compose.yaml. */
+    static String webPage() {
+        return "http://localhost:" + GATEWAY_PORT;
+    }
+
     static RestClient mailbox() {
         return RestClient.create(url(MAILBOX, MAILBOX_PORT) + "/api/v1");
     }

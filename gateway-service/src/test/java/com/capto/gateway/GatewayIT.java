@@ -70,6 +70,17 @@ class GatewayIT {
     }
 
     @Test
+    void servesTheWebPageToEveryone() {
+        anonymous().get().uri("/").exchange().expectStatus().isOk()
+                .expectHeader().value("Content-Security-Policy", policy ->
+                        assertThat(policy).contains("connect-src 'self' http://localhost:8180;"))
+                .expectBody(String.class).value(page -> assertThat(page).contains("app.js"));
+        anonymous().get().uri("/webjars/keycloak-js/lib/keycloak.js").exchange().expectStatus().isOk();
+        anonymous().get().uri("/settings").exchange().expectStatus().isOk()
+                .expectBody().jsonPath("$.issuer").isEqualTo(ISSUER);
+    }
+
+    @Test
     void hidesServicesThatAreNotExposed() throws JOSEException {
         client(token(KEY, ISSUER, "capto-api", Duration.ofMinutes(5)))
                 .get().uri("/api/internal-service/anything").exchange().expectStatus().isNotFound();

@@ -9,6 +9,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -53,6 +54,24 @@ class JpaCaptureRepository implements CaptureRepository {
                 repository.findByOwnerId(ownerId, PageRequest.of(page, size, MOST_RECENT_FIRST));
         return new PageResult<>(result.map(CaptureEntity::toDomain).getContent(), page, size,
                 result.getTotalElements());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public long countCreatedBetween(String ownerId, Instant from, Instant to) {
+        return repository.countCreatedBetween(ownerId, from, to);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public long countDecidedSuggestions(String ownerId) {
+        return repository.countDecidedSuggestions(ownerId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public long countSuggestionsAcceptedUnchanged(String ownerId) {
+        return repository.countSuggestionsAcceptedUnchanged(ownerId);
     }
 
     @Override

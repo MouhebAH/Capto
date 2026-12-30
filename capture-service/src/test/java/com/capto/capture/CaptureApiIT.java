@@ -214,6 +214,25 @@ class CaptureApiIT {
     }
 
     @Test
+    void countsTheMessagesAndTheSuggestionsAcceptedUnchanged() throws Exception {
+        JsonNode capture = submit();
+        String suggestions = "/captures/" + capture.get("id").asString() + "/suggestions/";
+        call(200, "POST", suggestions + capture.get("suggestions").get(0).get("id").asString() + "/accept", """
+                {"title": "Submit the report", "dueAt": "2026-12-31T22:59:00Z", "priority": "HIGH"}
+                """);
+        call(200, "POST", suggestions + capture.get("suggestions").get(1).get("id").asString() + "/reject", null);
+        submit();
+
+        JsonNode figures = call(200, "GET", "/statistics?timeZone=Africa/Tunis", null);
+        assertThat(figures.get("messagesThisWeek").asInt()).isEqualTo(2);
+        assertThat(figures.get("decided").asInt()).isEqualTo(2);
+        assertThat(figures.get("acceptedUnchanged").asInt()).isEqualTo(1);
+        JsonNode others = call("sarra", 200, "GET", "/statistics", null);
+        assertThat(others.get("messagesThisWeek").asInt()).isZero();
+        assertThat(others.get("decided").asInt()).isZero();
+    }
+
+    @Test
     void refusesARequestWithoutToken() throws Exception {
         mvc.perform(request(HttpMethod.GET, "/captures").with(anonymous())).andExpect(status().isUnauthorized());
         mvc.perform(request(HttpMethod.GET, "/actuator/health").with(anonymous())).andExpect(status().isOk());

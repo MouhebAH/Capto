@@ -38,9 +38,10 @@ class CaptureServiceTest {
     private static final Instant DEADLINE = Instant.parse("2026-12-31T22:59:00Z");
     private static final ZoneId TUNIS = ZoneId.of("Africa/Tunis");
 
+    private final CaptureRepository captures = new InMemoryRepository();
     private final MessageAnalyzer analyzer = Mockito.mock();
     private final EngagementGateway engagements = Mockito.mock();
-    private final CaptureService service = new CaptureService(new InMemoryRepository(), analyzer, engagements,
+    private final CaptureService service = new CaptureService(captures, analyzer, engagements,
             TransactionOperations.withoutTransaction(), Clock.fixed(NOW, ZoneOffset.UTC));
 
     @BeforeEach
@@ -124,6 +125,23 @@ class CaptureServiceTest {
         verify(engagements, never()).create(any(), any(), any(), any());
     }
 
+    @Test
+    void weeksStartOnMondayInTheTimeZoneOfTheUser() {
+        captures.save(messageOf(Instant.parse("2026-12-20T23:00:00Z")));
+        captures.save(messageOf(Instant.parse("2026-12-20T22:59:59Z")));
+        captures.save(messageOf(Instant.parse("2026-12-13T23:00:00Z")));
+        captures.save(messageOf(Instant.parse("2026-12-13T22:59:59Z")));
+
+        CaptureStatistics statistics = service.statistics(USER, TUNIS);
+
+        assertThat(statistics.messagesThisWeek()).isEqualTo(1);
+        assertThat(statistics.messagesLastWeek()).isEqualTo(2);
+    }
+
+    private static Capture messageOf(Instant createdAt) {
+        return Capture.submit(USER, "message", CaptureSource.CHAT, TUNIS, createdAt);
+    }
+
     private Capture submit() {
         return service.submit(USER, "message", CaptureSource.CHAT, TUNIS);
     }
@@ -151,6 +169,23 @@ class CaptureServiceTest {
         @Override
         public PageResult<Capture> findAll(String ownerId, int page, int size) {
             return new PageResult<>(List.copyOf(store.values()), page, size, store.size());
+        }
+
+        @Override
+        public long countCreatedBetween(String ownerId, Instant from, Instant to) {
+            return store.values().stream()
+                    .filter(capture -> !capture.createdAt().isBefore(from) && capture.createdAt().isBefore(to))
+                    .count();
+        }
+
+        @Override
+        public long countDecidedSuggestions(String ownerId) {
+            return 0;
+        }
+
+        @Override
+        public long countSuggestionsAcceptedUnchanged(String ownerId) {
+            return 0;
         }
 
         @Override

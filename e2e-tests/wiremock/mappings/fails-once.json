@@ -1,0 +1,18 @@
+{
+  "priority": 1,
+  "scenarioName": "failed analysis",
+  "requiredScenarioState": "Started",
+  "newScenarioState": "recovered",
+  "request": {
+    "method": "POST",
+    "url": "/v1beta/interactions",
+    "bodyPatterns": [
+      {
+        "contains": "fails once"
+      }
+    ]
+  },
+  "response": {
+    "status": 400
+  }
+}

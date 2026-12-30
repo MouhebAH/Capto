@@ -44,6 +44,11 @@ public class EngagementService {
         return repository.findAll(ownerId, status, page, size);
     }
 
+    @Transactional(readOnly = true)
+    public EngagementStatistics statistics(String ownerId) {
+        return repository.statistics(ownerId, clock.instant());
+    }
+
     public Engagement edit(User user, UUID id, String title, Instant dueAt, Priority priority) {
         return confirm(user, get(user.id(), id).edit(title, dueAt, priority));
     }

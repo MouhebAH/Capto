@@ -12,8 +12,12 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionOperations;
 
 import java.time.Clock;
+import java.time.DayOfWeek;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.ZoneId;
+import java.time.ZonedDateTime;
+import java.time.temporal.TemporalAdjusters;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.UnaryOperator;
@@ -82,6 +86,20 @@ public class CaptureService {
             requireSuggestion(capture, suggestionId);
             return capture.reject(suggestionId);
         });
+    }
+
+    /** Weeks start on Monday, in the time zone of the user. */
+    public CaptureStatistics statistics(String ownerId, ZoneId timeZone) {
+        Instant now = clock.instant();
+        ZonedDateTime monday = LocalDate.ofInstant(now, timeZone)
+                .with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)).atStartOfDay(timeZone);
+        Instant thisWeek = monday.toInstant();
+        Instant lastWeek = monday.minusWeeks(1).toInstant();
+        return new CaptureStatistics(
+                captures.countCreatedBetween(ownerId, thisWeek, now.plusSeconds(1)),
+                captures.countCreatedBetween(ownerId, lastWeek, thisWeek),
+                captures.countDecidedSuggestions(ownerId),
+                captures.countSuggestionsAcceptedUnchanged(ownerId));
     }
 
     /** Runs outside a transaction: the model can take several seconds to answer. */

@@ -1,6 +1,7 @@
 package com.capto.task.infrastructure.persistence;
 
 import com.capto.task.application.EngagementRepository;
+import com.capto.task.application.EngagementStatistics;
 import com.capto.task.application.PageResult;
 import com.capto.task.domain.Engagement;
 import com.capto.task.domain.EngagementStatus;
@@ -9,6 +10,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Repository;
 
+import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -49,6 +51,11 @@ class JpaEngagementRepository implements EngagementRepository {
                 : repository.findByOwnerIdAndStatus(ownerId, status, request);
         return new PageResult<>(result.map(EngagementEntity::toDomain).getContent(), page, size,
                 result.getTotalElements());
+    }
+
+    @Override
+    public EngagementStatistics statistics(String ownerId, Instant now) {
+        return new EngagementStatistics(repository.countDue(ownerId, now), repository.countOnTime(ownerId));
     }
 
     @Override
