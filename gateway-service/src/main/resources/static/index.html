@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Capto</title>
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <header>
+    <strong class="brand">Capto</strong>
+    <span id="user" hidden></span>
+    <button id="sign-out" class="quiet" hidden>Sign out</button>
+  </header>
+
+  <p id="notice" role="status" hidden></p>
+
+  <main id="welcome" hidden>
+    <h1>Paste any message. Know what to do, and by when.</h1>
+    <p>Capto finds the deadlines in your announcements, emails and chats, and reminds you before each one.</p>
+    <div class="actions">
+      <button id="sign-up">Create an account</button>
+      <button id="sign-in" class="quiet">Sign in</button>
+    </div>
+  </main>
+
+  <main id="workspace" hidden>
+    <form id="paste">
+      <label for="text">Paste a message</label>
+      <textarea id="text" name="text" rows="5" maxlength="10000" required></textarea>
+      <div class="actions">
+        <label for="source">From</label>
+        <select id="source" name="source">
+          <option value="ANNOUNCEMENT">Announcement</option>
+          <option value="EMAIL">Email</option>
+          <option value="CHAT">Chat</option>
+          <option value="OTHER">Other</option>
+        </select>
+        <button>Find the tasks</button>
+      </div>
+    </form>
+
+    <section id="decide" aria-labelledby="decide-title" hidden>
+      <h2 id="decide-title">To confirm</h2>
+      <div id="captures"></div>
+    </section>
+
+    <section aria-labelledby="open-title">
+      <h2 id="open-title">To do</h2>
+      <ul id="open"></ul>
+      <p id="open-empty" class="muted" hidden>Nothing to do. Paste a message to start.</p>
+    </section>
+
+    <details id="done-section" hidden>
+      <summary>Done</summary>
+      <ul id="done"></ul>
+    </details>
+
+    <section aria-labelledby="figures-title">
+      <h2 id="figures-title">Your figures</h2>
+      <dl id="figures">
+        <div>
+          <dt>Messages this week</dt>
+          <dd id="messages"></dd>
+          <dd id="messages-detail" class="muted"></dd>
+        </div>
+        <div>
+          <dt>Suggestions right the first time</dt>
+          <dd id="accuracy"></dd>
+          <dd id="accuracy-detail" class="muted"></dd>
+        </div>
+        <div>
+          <dt>Tasks done on time</dt>
+          <dd id="punctuality"></dd>
+          <dd id="punctuality-detail" class="muted"></dd>
+        </div>
+      </dl>
+    </section>
+  </main>
+
+  <template id="capture-template">
+    <article class="capture">
+      <blockquote></blockquote>
+      <p class="muted" data-part="warning" hidden></p>
+      <div data-part="suggestions"></div>
+      <div class="actions" data-part="failed" hidden>
+        <button data-action="retry">Try again</button>
+        <button data-action="delete" class="quiet">Delete the message</button>
+      </div>
+    </article>
+  </template>
+
+  <template id="suggestion-template">
+    <form class="suggestion">
+      <p class="duplicate" hidden></p>
+      <label>Task <input name="title" maxlength="200" required></label>
+      <div class="fields">
+        <label>Deadline <input name="dueAt" type="datetime-local" required></label>
+        <label>Priority
+          <select name="priority">
+            <option value="HIGH">High</option>
+            <option value="MEDIUM">Medium</option>
+            <option value="LOW">Low</option>
+          </select>
+        </label>
+      </div>
+      <div class="actions">
+        <button>Accept</button>
+        <button type="button" data-action="reject" class="quiet">Reject</button>
+      </div>
+    </form>
+  </template>
+
+  <template id="engagement-template">
+    <li>
+      <div>
+        <span data-part="title"></span>
+        <time class="muted"></time>
+      </div>
+      <span class="priority"></span>
+      <button class="quiet"></button>
+    </li>
+  </template>
+</body>
+</html>
