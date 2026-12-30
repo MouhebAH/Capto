@@ -4,7 +4,7 @@
 
 Class announcements, emails and chats are full of deadlines that are easy to miss. Capto reads the message with an AI model and suggests tasks with their dates. You correct, accept or reject each one, and Capto follows it until it is done.
 
-> **Status: MVP in progress.** Accounts, messages, suggestions, engagements and email reminders work through the API. The web page comes next, see the [roadmap](#roadmap).
+> **Status: MVP.** It runs on your computer with Docker, see [Getting started](#getting-started).
 
 - [How it works](#how-it-works)
 - [Architecture](#architecture)
@@ -23,12 +23,13 @@ Class announcements, emails and chats are full of deadlines that are easy to mis
 3. **Decide.** You accept a suggestion, corrected if needed, or reject it. Nothing is added without your decision.
 4. **Follow.** An accepted suggestion becomes an *engagement*, listed by nearest deadline until you complete it.
 5. **Remind.** Capto emails you one day and two hours before the deadline, unless it is already done.
+6. **Measure.** Three figures show whether Capto helps: messages per week, suggestions accepted without correction, tasks done on time.
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-    client([Client]) --> gateway[gateway-service]
+    client([Web page]) --> gateway[gateway-service]
     gateway --> capture[capture-service]
     gateway --> task[task-service]
     capture -->|OpenFeign| task
@@ -50,7 +51,7 @@ The gateway and the three services behind it check the tokens signed by Keycloak
 |---|---|---|
 | config-service | 8888 | Settings of all the services |
 | discovery-service | 8761 | Eureka registry |
-| gateway-service | 8080 | Single entry point, refuses requests without a valid token |
+| gateway-service | 8080 | Web page and single entry point, refuses API requests without a valid token |
 | task-service | 8081 | `Engagement`: what has to be done, before when |
 | capture-service | 8082 | `Capture` and `Suggestion`: messages and the tasks found in them |
 | reminder-service | 8083 | `Rappel`: emails sent before the deadlines |
@@ -149,6 +150,7 @@ task-service, capture-service and reminder-service have the same four packages. 
 | **Events saved with the engagement** | An event is written in the same transaction, then sent to RabbitMQ and deleted once a queue has it. None is lost, and none announces a change that was not saved. |
 | **Events numbered** | RabbitMQ can deliver an event twice or late. reminder-service ignores one that is not newer than the last. A message it cannot process goes to a dead letter queue. |
 | **A reminder rather twice than never** | An email is recorded after the mail server accepts it. Only a crash between the two could repeat it. When the mail server is down, Capto tries again every 5 minutes until the deadline. |
+| **Web page without framework** | A few hundred lines of HTML, CSS and JavaScript need no build tool. The gateway serves it, so the API is on the same origin. Signing in uses the Keycloak library, with the authorization code flow and PKCE. |
 | **The AI only suggests** | A model can misread a date. The user confirms every engagement, and Capto remembers which suggestions had to be corrected. |
 | **Message saved before the analysis** | AI models can be overloaded. The message is never lost and the analysis can be started again. |
 | **Several Gemini models, in order** | When one is overloaded or out of quota, the next one answers. |
@@ -174,31 +176,13 @@ cp .env.example .env            # then set GEMINI_API_KEY
 docker compose up --build
 ```
 
-Wait until the services are registered on http://localhost:8761, then:
+Wait until the services are registered on http://localhost:8761, then open **http://localhost:8080** and create an account. The verification email arrives in [Mailpit](http://localhost:8025).
 
-1. **Sign up** on the [account page](http://localhost:8180/realms/capto/account), with *Register*. Open the verification email in [Mailpit](http://localhost:8025) and choose your password.
-2. **Get a token**, valid for 5 minutes:
-
-   ```sh
-   TOKEN=$(curl -s http://localhost:8180/realms/capto/protocol/openid-connect/token \
-     -d grant_type=password -d client_id=capto-dev \
-     -d username=you@example.com --data-urlencode 'password=your password' \
-     | sed 's/.*"access_token":"\([^"]*\)".*/\1/')
-   ```
-
-3. **Paste a first message**:
-
-   ```sh
-   curl -X POST http://localhost:8080/api/capture-service/captures \
-     -H "Authorization: Bearer $TOKEN" \
-     -H 'Content-Type: application/json' \
-     -d '{"text": "The report is due on Thursday before midnight.", "source": "ANNOUNCEMENT"}'
-   ```
-
-Then open the local tools:
+The local tools:
 
 | | |
 |---|---|
+| Capto | http://localhost:8080 |
 | Eureka, registered services | http://localhost:8761 |
 | Mailpit, emails sent by Capto | http://localhost:8025 |
 | Keycloak, users and settings (`admin` / `admin`) | http://localhost:8180 |
@@ -237,6 +221,17 @@ Messages are sent to Google with `store: false`. On the free tier, Google may st
 
 All paths start with `http://localhost:8080/api/<service-name>`. Every request needs the header `Authorization: Bearer <token>`, and only reaches the data of its user. Errors follow [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457).
 
+To call it from the command line, get a token, valid for 5 minutes, with an account created on the web page:
+
+```sh
+TOKEN=$(curl -s http://localhost:8180/realms/capto/protocol/openid-connect/token \
+  -d grant_type=password -d client_id=capto-dev \
+  -d username=you@example.com --data-urlencode 'password=your password' \
+  | sed 's/.*"access_token":"\([^"]*\)".*/\1/')
+
+curl -H "Authorization: Bearer $TOKEN" http://localhost:8080/api/task-service/engagements
+```
+
 ### capture-service
 
 | Method | Path | |
@@ -248,6 +243,7 @@ All paths start with `http://localhost:8080/api/<service-name>`. Every request n
 | POST | `/captures/{id}/suggestions/{suggestionId}/accept` | Create the engagement with the confirmed values |
 | POST | `/captures/{id}/suggestions/{suggestionId}/reject` | Ignore the suggestion |
 | DELETE | `/captures/{id}` | Delete, the engagements already created are kept |
+| GET | `/statistics?timeZone=Africa/Tunis` | Messages of this week and the last, suggestions decided and accepted unchanged |
 
 `source` is `ANNOUNCEMENT`, `EMAIL`, `CHAT` or `OTHER`. Dates are read in `Africa/Tunis` unless the request contains another `timeZone`.
 
@@ -262,6 +258,7 @@ All paths start with `http://localhost:8080/api/<service-name>`. Every request n
 | POST | `/engagements/{id}/complete` | Mark as done |
 | POST | `/engagements/{id}/reopen` | Reopen |
 | DELETE | `/engagements/{id}` | Delete |
+| GET | `/statistics` | Engagements completed or past their deadline, and those completed on time |
 
 ### reminder-service
 
@@ -277,9 +274,9 @@ All paths start with `http://localhost:8080/api/<service-name>`. Every request n
 |---|---|---|
 | Unit | Business rules, controllers, Gemini answers | `./mvnw test` |
 | Integration | Each service with real PostgreSQL, RabbitMQ and mail servers, the other services simulated | `./mvnw verify` |
-| End to end | Full journeys through the gateway, on the stack of `compose.yaml` | `./mvnw verify -Pe2e` |
+| End to end | Full journeys through the gateway and the web page, on the stack of `compose.yaml` | `./mvnw verify -Pe2e` |
 
-Each command also runs the levels above it. Integration and end-to-end tests need Docker, and the end-to-end tests need the ports of `compose.yaml` free. Gemini is always simulated: no test needs a key.
+Each command also runs the levels above it. Integration and end-to-end tests need Docker, and the end-to-end tests need the ports of `compose.yaml` free. The first run downloads a browser. Gemini is always simulated: no test needs a key.
 
 ## Contributing
 
@@ -300,10 +297,7 @@ A new service is a Maven module that follows the four packages above, with its s
 - Suggestions from a pasted message, with duplicate check
 - Reminders by email
 - Accounts and private data
-
-**MVP**
-
-- Web page and usage figures: [#13](https://github.com/MouhebAH/Capto/issues/13), [#14](https://github.com/MouhebAH/Capto/issues/14)
+- Web page and usage figures
 
 **Later**
 
