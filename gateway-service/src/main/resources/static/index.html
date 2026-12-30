@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="Paste any message. Capto finds what you have to do, and by when.">
+    <title>Capto</title>
+    <link rel="icon" href="/icon.svg">
+    <link rel="stylesheet" href="/app/style.css">
+    <script type="module" src="/app/main.js"></script>
+</head>
+<body>
+<header class="top">
+    <a class="brand" href="/"><img src="/icon.svg" alt="" width="28" height="28">Capto</a>
+    <nav id="account" hidden>
+        <a id="profile"></a>
+        <button id="sign-out" class="quiet">Sign out</button>
+    </nav>
+</header>
+
+<main id="welcome" class="welcome" hidden>
+    <h1>Paste any message. Capto finds what you have to do, and by when.</h1>
+    <p>Class announcements, emails and chats are full of deadlines that are easy to miss. Check the tasks Capto
+        suggests, keep the right ones, and get an email before each deadline.</p>
+    <div class="actions">
+        <button id="sign-up">Create an account</button>
+        <button id="sign-in" class="secondary">Sign in</button>
+    </div>
+</main>
+
+<main id="app" class="app" hidden>
+    <div class="column">
+        <section class="panel" aria-labelledby="paste-title">
+            <h2 id="paste-title">New message</h2>
+            <form id="paste">
+                <label for="text">Message</label>
+                <textarea id="text" rows="5" maxlength="10000" required
+                          placeholder="The report is due on Thursday before midnight."></textarea>
+                <div class="actions">
+                    <label class="inline">From
+                        <select id="source">
+                            <option value="ANNOUNCEMENT">Announcement</option>
+                            <option value="EMAIL">Email</option>
+                            <option value="CHAT">Chat</option>
+                            <option value="OTHER">Other</option>
+                        </select>
+                    </label>
+                    <button id="analyze">Find my tasks</button>
+                </div>
+            </form>
+        </section>
+        <section aria-labelledby="captures-title">
+            <h2 id="captures-title">Messages</h2>
+            <div id="captures" class="list"></div>
+            <button id="more-captures" class="secondary" hidden>Show older messages</button>
+        </section>
+    </div>
+    <div class="column">
+        <section class="panel" aria-labelledby="engagements-title">
+            <div class="heading">
+                <h2 id="engagements-title">Tasks</h2>
+                <div id="filter" class="switch" role="group" aria-label="Tasks to show">
+                    <button value="OPEN" aria-pressed="true">To do</button>
+                    <button value="DONE" aria-pressed="false">Done</button>
+                </div>
+            </div>
+            <ul id="engagements" class="tasks"></ul>
+            <button id="more-engagements" class="secondary" hidden>Show more tasks</button>
+        </section>
+        <section class="panel" aria-labelledby="statistics-title">
+            <h2 id="statistics-title">My figures</h2>
+            <div id="statistics" class="figures"></div>
+        </section>
+    </div>
+</main>
+
+<p id="notice" class="notice" role="status" hidden></p>
+<noscript><p class="welcome">Capto needs JavaScript.</p></noscript>
+</body>
+</html>

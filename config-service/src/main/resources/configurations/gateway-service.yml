@@ -1,2 +1,8 @@
 server:
   port: 8080
+
+capto:
+  web:
+    keycloak-url: ${KEYCLOAK_URL:http://localhost:8180}
+    realm: capto
+    client-id: capto-web

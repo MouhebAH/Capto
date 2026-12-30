@@ -34,7 +34,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 /** A local server replaces Keycloak, for its public key, and the services, by echoing the path and the token. */
 @SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT, properties = {
         "spring.cloud.config.enabled=false",
-        "CONFIG_SOURCE=file:../config-service/src/main/resources/configurations/",
+        "CONFIG_SOURCE=file:../config-service/src/main/resources/configurations/application.yml,"
+                + "file:../config-service/src/main/resources/configurations/gateway-service.yml",
         "eureka.client.enabled=false"})
 class GatewayIT {
 
@@ -92,6 +93,20 @@ class GatewayIT {
 
         assertThat(tokens).allSatisfy(token -> client(token).get().uri("/api/task-service/engagements")
                 .exchange().expectStatus().isUnauthorized());
+    }
+
+    @Test
+    void servesTheWebPageWithoutToken() {
+        List.of("/", "/icon.svg", "/app/main.js", "/app/style.css", "/webjars/keycloak-js/lib/keycloak.js")
+                .forEach(path -> anonymous().get().uri(path).exchange()
+                        .expectStatus().isOk()
+                        .expectHeader().value("Content-Security-Policy", policy -> assertThat(policy)
+                                .contains("script-src 'self'", "connect-src 'self' http://localhost:8180;")));
+        anonymous().get().uri("/web-configuration").exchange()
+                .expectStatus().isOk()
+                .expectBody().json("""
+                        {"keycloakUrl": "http://localhost:8180", "realm": "capto", "clientId": "capto-web"}
+                        """);
     }
 
     private WebTestClient anonymous() {
