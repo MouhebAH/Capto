@@ -2,7 +2,9 @@ package com.capto.task.application;
 
 import com.capto.task.domain.Engagement;
 import com.capto.task.domain.EngagementStatus;
+import com.capto.task.domain.Punctuality;
 
+import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -19,6 +21,8 @@ public interface EngagementRepository {
 
     /** Nearest deadline first. A null status returns every engagement. */
     PageResult<Engagement> findAll(String ownerId, EngagementStatus status, int page, int size);
+
+    Punctuality measurePunctuality(String ownerId, Instant now);
 
     boolean delete(UUID id, String ownerId);
 }

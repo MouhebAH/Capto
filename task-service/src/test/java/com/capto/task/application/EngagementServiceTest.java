@@ -3,6 +3,7 @@ package com.capto.task.application;
 import com.capto.task.domain.Engagement;
 import com.capto.task.domain.EngagementStatus;
 import com.capto.task.domain.Priority;
+import com.capto.task.domain.Punctuality;
 import org.junit.jupiter.api.Test;
 import org.mockito.InOrder;
 import org.mockito.Mockito;
@@ -116,6 +117,11 @@ class EngagementServiceTest {
         @Override
         public PageResult<Engagement> findAll(String ownerId, EngagementStatus status, int page, int size) {
             return new PageResult<>(List.copyOf(store.values()), page, size, store.size());
+        }
+
+        @Override
+        public Punctuality measurePunctuality(String ownerId, Instant now) {
+            throw new UnsupportedOperationException("Checked against PostgreSQL");
         }
 
         @Override

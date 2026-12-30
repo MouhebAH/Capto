@@ -3,6 +3,7 @@ package com.capto.task.application;
 import com.capto.task.domain.Engagement;
 import com.capto.task.domain.EngagementStatus;
 import com.capto.task.domain.Priority;
+import com.capto.task.domain.Punctuality;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -42,6 +43,11 @@ public class EngagementService {
     @Transactional(readOnly = true)
     public PageResult<Engagement> list(String ownerId, EngagementStatus status, int page, int size) {
         return repository.findAll(ownerId, status, page, size);
+    }
+
+    @Transactional(readOnly = true)
+    public Punctuality punctuality(String ownerId) {
+        return repository.measurePunctuality(ownerId, clock.instant());
     }
 
     public Engagement edit(User user, UUID id, String title, Instant dueAt, Priority priority) {

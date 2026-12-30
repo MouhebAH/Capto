@@ -27,7 +27,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@WebMvcTest(properties = {
+@WebMvcTest(controllers = CaptureController.class, properties = {
         "spring.cloud.config.enabled=false",
         "CONFIG_SOURCE=file:../config-service/src/main/resources/configurations/",
         "eureka.client.enabled=false"})

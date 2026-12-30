@@ -4,11 +4,13 @@ import com.capto.task.application.EngagementRepository;
 import com.capto.task.application.PageResult;
 import com.capto.task.domain.Engagement;
 import com.capto.task.domain.EngagementStatus;
+import com.capto.task.domain.Punctuality;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Repository;
 
+import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -49,6 +51,11 @@ class JpaEngagementRepository implements EngagementRepository {
                 : repository.findByOwnerIdAndStatus(ownerId, status, request);
         return new PageResult<>(result.map(EngagementEntity::toDomain).getContent(), page, size,
                 result.getTotalElements());
+    }
+
+    @Override
+    public Punctuality measurePunctuality(String ownerId, Instant now) {
+        return repository.measurePunctuality(ownerId, now);
     }
 
     @Override

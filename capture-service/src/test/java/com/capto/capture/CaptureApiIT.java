@@ -23,6 +23,9 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.time.DayOfWeek;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -40,6 +43,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.serverError;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
 import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.wireMockConfig;
+import static java.time.temporal.TemporalAdjusters.previousOrSame;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.anonymous;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -191,6 +195,49 @@ class CaptureApiIT {
                 .withHeader(HttpHeaders.AUTHORIZATION, equalTo("Bearer token")));
         REMOTE.verify(postRequestedFor(urlEqualTo("/v1beta/interactions"))
                 .withoutHeader(HttpHeaders.AUTHORIZATION));
+    }
+
+    @Test
+    void measuresTheCapturesAndTheSuggestionsOfEachUser() throws Exception {
+        JsonNode capture = submit();
+        String suggestions = "/captures/" + capture.get("id").asString() + "/suggestions/";
+        String report = capture.get("suggestions").get(0).get("id").asString();
+        String slides = capture.get("suggestions").get(1).get("id").asString();
+        assertThat(call(200, "GET", "/statistics", null).get("suggestions").get("decided").asInt()).isZero();
+
+        call(200, "POST", suggestions + report + "/accept", """
+                {"title": "Submit the report", "dueAt": "2026-12-31T22:59:00Z", "priority": "HIGH"}
+                """);
+        call(200, "POST", suggestions + slides + "/accept", """
+                {"title": "Prepare the slides", "dueAt": "2027-01-05T18:00:00Z", "priority": "MEDIUM"}
+                """);
+        JsonNode other = submit();
+        call(200, "POST", "/captures/%s/suggestions/%s/reject".formatted(other.get("id").asString(),
+                other.get("suggestions").get(0).get("id").asString()), null);
+
+        JsonNode statistics = call(200, "GET", "/statistics?timeZone=Europe/Paris", null);
+        assertThat(statistics.get("suggestions").get("decided").asInt()).isEqualTo(3);
+        assertThat(statistics.get("suggestions").get("acceptedUnchanged").asInt()).isEqualTo(1);
+        assertThat(statistics.get("weeks")).hasSize(8);
+        assertThat(statistics.get("weeks").get(7).get("captures").asInt()).isEqualTo(2);
+        assertThat(call("sarra", 200, "GET", "/statistics", null).get("weeks").get(7).get("captures").asInt())
+                .isZero();
+        call(400, "GET", "/statistics?timeZone=Nowhere", null);
+    }
+
+    @Test
+    void startsTheWeeksOnMondayInTheTimeZoneOfTheUser() throws Exception {
+        submit();
+        LocalDate monday = LocalDate.now(ZoneId.of("Africa/Tunis")).with(previousOrSame(DayOfWeek.MONDAY));
+        jdbc.update("UPDATE capture SET created_at = ?::timestamptz", monday.minusDays(1) + "T23:30:00Z");
+
+        assertThat(lastWeek("Africa/Tunis")).isEqualTo(1);
+        assertThat(lastWeek("UTC")).isZero();
+    }
+
+    private int lastWeek(String timeZone) throws Exception {
+        return call(200, "GET", "/statistics?timeZone=" + timeZone, null)
+                .get("weeks").get(7).get("captures").asInt();
     }
 
     @Test

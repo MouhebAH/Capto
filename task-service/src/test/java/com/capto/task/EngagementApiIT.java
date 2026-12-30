@@ -8,6 +8,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.util.List;
 import java.util.UUID;
 
 import static com.capto.task.SignedInUser.as;
@@ -109,6 +110,26 @@ class EngagementApiIT {
         mvc.perform(delete("/engagements/{id}", id)).andExpect(status().isNotFound());
 
         assertThat(jdbc.queryForObject("SELECT count(*) FROM engagement", Integer.class)).isZero();
+    }
+
+    @Test
+    void measuresTheDeadlinesMetByEachUser() throws Exception {
+        mvc.perform(get("/statistics"))
+                .andExpect(jsonPath("$.settled").value(0))
+                .andExpect(jsonPath("$.onTime").value(0));
+        String onTime = create("Submit the report", "2126-12-31T22:59:00Z");
+        String late = create("Return the book", "2026-01-06T08:00:00Z");
+        create("Pay the invoice", "2026-01-07T08:00:00Z");
+        create("Present the project", "2127-01-06T08:00:00Z");
+        for (String id : List.of(onTime, late)) {
+            mvc.perform(post("/engagements/{id}/complete", id)).andExpect(status().isOk());
+        }
+
+        mvc.perform(get("/statistics"))
+                .andExpect(jsonPath("$.settled").value(3))
+                .andExpect(jsonPath("$.onTime").value(1));
+        mvc.perform(get("/statistics").with(as("sarra"))).andExpect(jsonPath("$.settled").value(0));
+        mvc.perform(get("/statistics").with(anonymous())).andExpect(status().isUnauthorized());
     }
 
     @Test
