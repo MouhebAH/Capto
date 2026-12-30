@@ -6,6 +6,8 @@ Class announcements, emails and chats are full of deadlines that are easy to mis
 
 > **Status: MVP.** It runs on your computer with Docker, see [Getting started](#getting-started).
 
+The [technical report](docs/rapport-capto.pdf), in French, explains the project in detail.
+
 - [How it works](#how-it-works)
 - [Architecture](#architecture)
 - [Architecture choices](#architecture-choices)
