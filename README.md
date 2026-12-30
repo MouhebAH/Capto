@@ -4,7 +4,9 @@
 
 Class announcements, emails and chats are full of deadlines that are easy to miss. Capto reads the message with an AI model and suggests tasks with their dates. You correct, accept or reject each one, and Capto follows it until it is done.
 
-> **Status: MVP in progress.** Accounts, messages, suggestions, engagements and email reminders work through the API. The web page comes next, see the [roadmap](#roadmap).
+> **Status: MVP complete.** The next steps are in the [roadmap](#roadmap).
+
+![The tasks suggested from a pasted message, next to the tasks to do and the figures](docs/web-page.png)
 
 - [How it works](#how-it-works)
 - [Architecture](#architecture)
@@ -23,12 +25,13 @@ Class announcements, emails and chats are full of deadlines that are easy to mis
 3. **Decide.** You accept a suggestion, corrected if needed, or reject it. Nothing is added without your decision.
 4. **Follow.** An accepted suggestion becomes an *engagement*, listed by nearest deadline until you complete it.
 5. **Remind.** Capto emails you one day and two hours before the deadline, unless it is already done.
+6. **Measure.** Three figures tell whether Capto helps: messages pasted per week, suggestions right the first time, deadlines met.
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-    client([Client]) --> gateway[gateway-service]
+    client([Browser]) -->|web page and API| gateway[gateway-service]
     gateway --> capture[capture-service]
     gateway --> task[task-service]
     capture -->|OpenFeign| task
@@ -50,7 +53,7 @@ The gateway and the three services behind it check the tokens signed by Keycloak
 |---|---|---|
 | config-service | 8888 | Settings of all the services |
 | discovery-service | 8761 | Eureka registry |
-| gateway-service | 8080 | Single entry point, refuses requests without a valid token |
+| gateway-service | 8080 | Single entry point: serves the web page, refuses API requests without a valid token |
 | task-service | 8081 | `Engagement`: what has to be done, before when |
 | capture-service | 8082 | `Capture` and `Suggestion`: messages and the tasks found in them |
 | reminder-service | 8083 | `Rappel`: emails sent before the deadlines |
@@ -107,13 +110,13 @@ task-service publishes on the exchange `capto.engagements`:
 
 ```mermaid
 sequenceDiagram
-    actor User
+    actor User as Web page
     participant Keycloak
     participant Gateway as gateway-service
     participant Capture as capture-service
     participant Task as task-service
 
-    User->>Keycloak: sign up or sign in
+    User->>Keycloak: sign up or sign in, with PKCE
     Keycloak-->>User: signed JWT, valid for 5 minutes
     User->>Gateway: request with the JWT
     Gateway->>Gateway: check the JWT
@@ -138,6 +141,8 @@ task-service, capture-service and reminder-service have the same four packages. 
 | `infrastructure` | Implementations of these interfaces: JPA, OpenFeign, Gemini, RabbitMQ, email |
 | `web` | REST controllers, DTOs and error handling |
 
+The web page is in [`gateway-service`](gateway-service/src/main/resources/static), in plain JavaScript modules, with no build step. It only uses the public API.
+
 ## Architecture choices
 
 | Choice | Reason |
@@ -158,9 +163,12 @@ task-service, capture-service and reminder-service have the same four packages. 
 | **JWT checked by the gateway and by each service** | A service stays protected when it is called without the gateway. |
 | **Token of the user forwarded between services** | capture-service has no special rights: task-service only gives it what the user can see. |
 | **404 for the data of someone else** | Every search includes the owner. The answer does not reveal that the data exists. |
+| **Web page served by the gateway** | The page and the API have the same address, so no other site needs to be allowed to call the API. |
+| **Tokens kept in memory by the page** | They are never written in the browser storage. After a reload, Keycloak recognizes the user with its own cookie. |
+| **Figures computed by the service that owns the data** | No service reads the data of another one. The APIs return counts, so a figure without data is not shown as 0%. |
 | **Verified email required** | Nobody can send reminders to an address that is not theirs. |
 
-**Stack:** Java 21, Spring Boot 4.2, Spring Cloud 2026.0, PostgreSQL 17, Flyway, OpenFeign, RabbitMQ, Keycloak, Docker Compose, Testcontainers.
+**Stack:** Java 21, Spring Boot 4.2, Spring Cloud 2026.0, PostgreSQL 17, Flyway, OpenFeign, RabbitMQ, Keycloak, Docker Compose, Testcontainers, Playwright.
 
 ## Getting started
 
@@ -174,28 +182,13 @@ cp .env.example .env            # then set GEMINI_API_KEY
 docker compose up --build
 ```
 
-Wait until the services are registered on http://localhost:8761, then:
+Wait until the services are registered on http://localhost:8761, then open **http://localhost:8080**:
 
-1. **Sign up** on the [account page](http://localhost:8180/realms/capto/account), with *Register*. Open the verification email in [Mailpit](http://localhost:8025) and choose your password.
-2. **Get a token**, valid for 5 minutes:
+1. **Create an account**, open the verification email in [Mailpit](http://localhost:8025) and choose your password.
+2. **Paste a first message**, for example *"The report is due on Thursday before midnight."*
+3. **Check the suggestions** and add the right ones to your tasks.
 
-   ```sh
-   TOKEN=$(curl -s http://localhost:8180/realms/capto/protocol/openid-connect/token \
-     -d grant_type=password -d client_id=capto-dev \
-     -d username=you@example.com --data-urlencode 'password=your password' \
-     | sed 's/.*"access_token":"\([^"]*\)".*/\1/')
-   ```
-
-3. **Paste a first message**:
-
-   ```sh
-   curl -X POST http://localhost:8080/api/capture-service/captures \
-     -H "Authorization: Bearer $TOKEN" \
-     -H 'Content-Type: application/json' \
-     -d '{"text": "The report is due on Thursday before midnight.", "source": "ANNOUNCEMENT"}'
-   ```
-
-Then open the local tools:
+Local tools:
 
 | | |
 |---|---|
@@ -235,6 +228,20 @@ Messages are sent to Google with `store: false`. On the free tier, Google may st
 
 ## API
 
+To call the API from the command line, get a token, valid for 5 minutes, with the account created on the page:
+
+```sh
+TOKEN=$(curl -s http://localhost:8180/realms/capto/protocol/openid-connect/token \
+  -d grant_type=password -d client_id=capto-dev \
+  -d username=you@example.com --data-urlencode 'password=your password' \
+  | sed 's/.*"access_token":"\([^"]*\)".*/\1/')
+
+curl -X POST http://localhost:8080/api/capture-service/captures \
+  -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"text": "The report is due on Thursday before midnight.", "source": "ANNOUNCEMENT"}'
+```
+
 All paths start with `http://localhost:8080/api/<service-name>`. Every request needs the header `Authorization: Bearer <token>`, and only reaches the data of its user. Errors follow [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457).
 
 ### capture-service
@@ -248,6 +255,7 @@ All paths start with `http://localhost:8080/api/<service-name>`. Every request n
 | POST | `/captures/{id}/suggestions/{suggestionId}/accept` | Create the engagement with the confirmed values |
 | POST | `/captures/{id}/suggestions/{suggestionId}/reject` | Ignore the suggestion |
 | DELETE | `/captures/{id}` | Delete, the engagements already created are kept |
+| GET | `/statistics?timeZone=Africa/Tunis` | Captures of the last 8 weeks, suggestions decided and accepted unchanged |
 
 `source` is `ANNOUNCEMENT`, `EMAIL`, `CHAT` or `OTHER`. Dates are read in `Africa/Tunis` unless the request contains another `timeZone`.
 
@@ -262,6 +270,7 @@ All paths start with `http://localhost:8080/api/<service-name>`. Every request n
 | POST | `/engagements/{id}/complete` | Mark as done |
 | POST | `/engagements/{id}/reopen` | Reopen |
 | DELETE | `/engagements/{id}` | Delete |
+| GET | `/statistics` | Engagements settled, meaning completed or overdue, and completed on time |
 
 ### reminder-service
 
@@ -277,9 +286,9 @@ All paths start with `http://localhost:8080/api/<service-name>`. Every request n
 |---|---|---|
 | Unit | Business rules, controllers, Gemini answers | `./mvnw test` |
 | Integration | Each service with real PostgreSQL, RabbitMQ and mail servers, the other services simulated | `./mvnw verify` |
-| End to end | Full journeys through the gateway, on the stack of `compose.yaml` | `./mvnw verify -Pe2e` |
+| End to end | Full journeys through the API and in a browser, on the stack of `compose.yaml` | `./mvnw verify -Pe2e` |
 
-Each command also runs the levels above it. Integration and end-to-end tests need Docker, and the end-to-end tests need the ports of `compose.yaml` free. Gemini is always simulated: no test needs a key.
+Each command also runs the levels above it. Integration and end-to-end tests need Docker, and the end-to-end tests need the ports of `compose.yaml` free. Their first run downloads the browser. Gemini is always simulated: no test needs a key.
 
 ## Contributing
 
@@ -300,10 +309,7 @@ A new service is a Maven module that follows the four packages above, with its s
 - Suggestions from a pasted message, with duplicate check
 - Reminders by email
 - Accounts and private data
-
-**MVP**
-
-- Web page and usage figures: [#13](https://github.com/MouhebAH/Capto/issues/13), [#14](https://github.com/MouhebAH/Capto/issues/14)
+- Web page and usage figures
 
 **Later**
 
