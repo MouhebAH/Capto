@@ -3,6 +3,7 @@ package com.capto.task.application;
 import com.capto.task.domain.Engagement;
 import com.capto.task.domain.EngagementStatus;
 
+import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -19,6 +20,9 @@ public interface EngagementRepository {
 
     /** Nearest deadline first. A null status returns every engagement. */
     PageResult<Engagement> findAll(String ownerId, EngagementStatus status, int page, int size);
+
+    /** Late engagements that are still open count, otherwise forgetting one would improve the figure. */
+    EngagementStatistics statistics(String ownerId, Instant now);
 
     boolean delete(UUID id, String ownerId);
 }

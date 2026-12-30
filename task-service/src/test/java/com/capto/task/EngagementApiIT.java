@@ -144,9 +144,27 @@ class EngagementApiIT {
     }
 
     @Test
+    void countsTheEngagementsCompletedOnTime() throws Exception {
+        mvc.perform(get("/statistics")).andExpect(jsonPath("$.due").value(0));
+        complete(create("On time", "2999-01-01T00:00:00Z"));
+        complete(create("Late", "2020-01-01T00:00:00Z"));
+        create("Forgotten", "2020-01-01T00:00:00Z");
+        create("Not due yet", "2999-01-01T00:00:00Z");
+
+        mvc.perform(get("/statistics"))
+                .andExpect(jsonPath("$.due").value(3))
+                .andExpect(jsonPath("$.onTime").value(1));
+        mvc.perform(get("/statistics").with(as("sarra"))).andExpect(jsonPath("$.due").value(0));
+    }
+
+    @Test
     void refusesARequestWithoutToken() throws Exception {
         mvc.perform(get("/engagements").with(anonymous())).andExpect(status().isUnauthorized());
         mvc.perform(get("/actuator/health").with(anonymous())).andExpect(status().isOk());
+    }
+
+    private void complete(String id) throws Exception {
+        mvc.perform(post("/engagements/{id}/complete", id)).andExpect(status().isOk());
     }
 
     private String create(String title, String dueAt) throws Exception {

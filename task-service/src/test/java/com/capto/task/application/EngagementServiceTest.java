@@ -119,6 +119,11 @@ class EngagementServiceTest {
         }
 
         @Override
+        public EngagementStatistics statistics(String ownerId, Instant now) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
         public boolean delete(UUID id, String ownerId) {
             return store.remove(id) != null;
         }
